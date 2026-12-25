@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>페이지를 찾을 수 없어요 — 아케이드</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#080b11">
+<link rel="icon" type="image/svg+xml" href="/arcade/favicon.svg">
+<style>
+  :root {
+    --bg: #070a10;
+    --ink: #f2f5fa;
+    --muted: #9aa5b8;
+    --faint: #6c778c;
+    --line: rgba(255, 255, 255, 0.085);
+    --accent: #3d9bff;
+    --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; min-height: 100dvh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 32px 20px calc(32px + env(safe-area-inset-bottom));
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(900px 460px at 50% -160px, rgba(68, 110, 255, 0.22), rgba(68, 110, 255, 0) 62%),
+      linear-gradient(180deg, #0a0e16 0%, #070a10 100%);
+  }
+  .card {
+    width: 100%; max-width: 420px;
+    text-align: center;
+    padding: 36px 26px 30px;
+    border-radius: 26px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.022));
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 34px 70px -34px rgba(0, 0, 0, 0.85);
+  }
+  .mark { width: 72px; height: 72px; margin: 0 auto 18px; display: block; border-radius: 20px; }
+  h1 { margin: 0 0 8px; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+  p { margin: 0 0 22px; font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+  .home {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; padding: 14px 18px;
+    border-radius: 14px;
+    background: var(--accent); color: #ffffff;
+    font-size: 15px; font-weight: 700; text-decoration: none;
+  }
+  .home:active { transform: scale(0.985); }
+  .home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .foot { margin-top: 16px; font-size: 12.5px; color: var(--faint); }
+</style>
+</head>
+<body>
+  <main class="card">
+    <img class="mark" src="/arcade/favicon.svg" width="72" height="72" alt="">
+    <h1>페이지를 찾을 수 없어요</h1>
+    <p>주소가 잘못 입력됐거나 옮겨진 페이지예요.<br>게임은 아케이드 홈에 그대로 있어요.</p>
+    <a class="home" href="/arcade/">아케이드 홈으로 가기 →</a>
+    <p class="foot">가족 미니게임 모음</p>
+  </main>
+</body>
+</html>
