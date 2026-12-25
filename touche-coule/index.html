@@ -803,6 +803,8 @@ h1, h2, p{ margin:0; }
 .online-msg{ min-height:20px; margin:0 2px; font-size:13px; font-weight:700; color:var(--mute); line-height:1.5; text-align:center; overflow-wrap:anywhere; }
 .online-msg:empty{ display:none; }
 .online-msg.is-err{ color:var(--coral-hi); }
+.inapp-warn{ margin:0 2px; padding:8px 10px; border-radius:10px; font-size:12px; font-weight:700; line-height:1.5; color:#ffe1b5; background:rgba(255,170,60,.12); border:1px solid rgba(255,170,60,.32); text-align:center; overflow-wrap:anywhere; }
+.inapp-warn[hidden]{ display:none; }
 .online-retry{ display:flex; justify-content:center; }
 .online-retry .btn-ghost{ padding:8px 18px; }
 .online-back{ display:flex; justify-content:flex-start; }
@@ -1039,6 +1041,7 @@ h1, h2, p{ margin:0; }
         <input id="onlineName" type="text" maxlength="10" autocomplete="off" placeholder="예: 아빠 (비우면 P1 / P2)">
       </div>
 
+      <p class="inapp-warn" id="inAppWarn" hidden>카카오톡 앱 안에서 열렸어요. 연결이 잘 안 되면 오른쪽 위 ⋯ → ‘다른 브라우저에서 열기’로 Safari에 열어 주세요.</p>
       <p class="online-msg" id="onlineMsg" role="status" aria-live="polite"></p>
       <div class="online-retry"><button class="btn-ghost" id="btnOnlineRetry" type="button" hidden>다시 시도</button></div>
       <div class="online-back"><button class="btn-ghost" id="btnOnlineBack" type="button">← 홈으로</button></div>
@@ -1673,30 +1676,49 @@ var ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 var ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
 
 /* ════════════════════════════════════════════════════════════════════════
-   5b. ONLINE — 각자 폰 1:1 실시간 대전 (PeerJS DataChannel · 서버 없음)
-   · 방 코드 4자리 → PeerJS ID `tc-park-arcade-{CODE}` (시그널링은 PeerJS 클라우드)
+   5b. ONLINE — 각자 폰 1:1 실시간 대전 (MQTT over WSS 중계)
+   · 방 코드 4자리 → 토픽 `tc-park-v2/{CODE}/h2g`(호스트→게스트) / `g2h`(게스트→호스트)
+   · 공용 MQTT 브로커를 WSS로 거쳐 중계한다. WebRTC 직접 연결(P2P)을 쓰지 않아
+     모바일 NAT·회선·방화벽·인앱 브라우저에서도 메시지가 그대로 오간다.
+   · 핸드셰이크: 게스트가 join(sid) → 호스트가 welcome(sid). 모든 메시지에 sid를 붙여
+     같은 코드로 이전에 오간 늦은 메시지는 무시한다.
    · 내 함대(board.ships)는 끝날 때까지 전송하지 않는다. 상대 해역은 포격 결과만 담는 '거울'.
-   · 메시지: hello/welcome · rules · ready · start · shot · result · emoji · reveal ·
+   · 메시지: join/welcome/hello · rules · ready · start · shot · result · emoji · reveal ·
              rematch-req/rematch-acc · round · ping/pong · bye
    ════════════════════════════════════════════════════════════════════════ */
-var PEER_PREFIX = 'tc-park-arcade-';
-var PEERJS_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+var TC_TOPIC_BASE = 'tc-park-v2/';
+var MQTT_JS_URLS = [
+  'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js',
+  'https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js'
+];
+/* 공용 MQTT 브로커 — 여러 곳에 동시에 접속해 가장 먼저 살아나는 곳으로 붙는다.
+   호스트와 게스트가 서로 다른 브로커에 붙어도, 핸드셰이크가 오간 브로커 하나로 둘 다 고정된다. */
+var MQTT_BROKERS = [
+  { key: 'emqx', url: 'wss://broker.emqx.io:8084/mqtt' },
+  { key: 'hivemq', url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { key: 'mosquitto', url: 'wss://test.mosquitto.org:8081/mqtt' },
+  { key: 'shiftr', url: 'wss://public.cloud.shiftr.io/', username: 'public', password: 'public' },
+  { key: 'eclipse', url: 'wss://mqtt.eclipseprojects.io/mqtt' }
+];
 var ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // 0/O/1/I 같은 헷갈리는 글자 제외
 var REACTIONS = ['😱', '🔥', '😅', '👏'];
-var peerImplOverride = null;   // 테스트용 전송 계층 교체 손잡이
-var peerLoadPromise = null;
+var TRANSPORT_LOAD_FAIL = '온라인 연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인하거나, 앱 안이라면 브라우저에서 https://thendp83.github.io/arcade/touche-coule/ 로 열어 주세요.';
+var transportImpl = null;   // 테스트용 전송 계층 교체 손잡이 (linkFactory)
+var mqttLoadPromise = null;
 
 function freshOnlineState(){
   return {
     role: null,                 // 'host' | 'guest'
     code: '',
-    status: 'idle',             // idle | creating | waiting | connecting | error | disconnected
+    sid: '',                    // 게스트가 만든 게임 세션 id — 핸드셰이크 뒤 모든 메시지에 붙는다
+    status: 'idle',             // idle | creating | waiting | connecting | connected | error | disconnected
     error: '',
     myName: '', peerName: '',
     myReady: false, peerReady: false,
     gameNo: 0, firstTurn: 0,
-    peer: null, conn: null,
-    pingTimer: null, shotTimeout: null, connectTimeout: null, emojiTimer: null,
+    link: null, connected: false, broker: '',
+    pingTimer: null, joinTimer: null, joinProbeTimer: null,
+    shotTimeout: null, connectTimeout: null, emojiTimer: null,
     lastSeen: 0, _started: false, _rematchSent: false,
     rematchAsked: false, rematchPeerAsked: false,
     reveal: false, overPeek: false, left: false,
@@ -1715,6 +1737,9 @@ function genRoomCode(){
   var out = '';
   for (var i = 0; i < 4; i++) out += ROOM_ALPHABET.charAt(Math.floor(Math.random() * ROOM_ALPHABET.length));
   return out;
+}
+function genSid(){
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6);
 }
 function roomFromUrl(){
   var src = (location.search || '') + '&' + (location.hash || '');
@@ -1750,70 +1775,243 @@ function readNameInput(){
 /* 온라인 배치 화면에서 '출항 준비 완료'를 누른 뒤에는 함대를 바꿀 수 없다 */
 function onlineLocked(){ return G.mode === 'online' && (G.online.myReady || G.screen !== 'setup'); }
 
-function loadPeerJS(){
-  if (window.Peer) return Promise.resolve(true);
-  if (peerLoadPromise) return peerLoadPromise;
-  peerLoadPromise = new Promise(function(resolve){
-    var done = false;
-    function finish(ok){
-      if (done) return;
-      done = true;
-      if (!ok) peerLoadPromise = null;   // 실패하면 다음 시도에서 다시 불러온다
-      resolve(ok);
+/* ── mqtt.js 불러오기 (unpkg → jsDelivr 폴백) ── */
+function loadMqttJS(){
+  if (window.mqtt && typeof window.mqtt.connect === 'function') return Promise.resolve(true);
+  if (mqttLoadPromise) return mqttLoadPromise;
+  mqttLoadPromise = new Promise(function(resolve){
+    var idx = 0;
+    function loadScriptOnce(src){
+      return new Promise(function(res){
+        var done = false;
+        function fin(ok){ if (done) return; done = true; res(ok); }
+        try {
+          var s = document.createElement('script');
+          s.src = src; s.async = true; s.crossOrigin = 'anonymous';
+          s.onload = function(){ fin(!!(window.mqtt && typeof window.mqtt.connect === 'function')); };
+          s.onerror = function(){ fin(false); };
+          document.head.appendChild(s);
+          setTimeout(function(){ fin(!!(window.mqtt && typeof window.mqtt.connect === 'function')); }, 8000);
+        } catch (e){ fin(false); }
+      });
     }
-    try {
-      var s = document.createElement('script');
-      s.src = PEERJS_URL; s.async = true; s.crossOrigin = 'anonymous';
-      s.onload = function(){ finish(!!window.Peer); };
-      s.onerror = function(){ finish(false); };
-      document.head.appendChild(s);
-      setTimeout(function(){ finish(!!window.Peer); }, 9000);
-    } catch (e){ finish(false); }
+    function tryNext(){
+      if (idx >= MQTT_JS_URLS.length){ mqttLoadPromise = null; resolve(false); return; }
+      loadScriptOnce(MQTT_JS_URLS[idx++]).then(function(ok){
+        if (ok) resolve(true);
+        else tryNext();
+      });
+    }
+    tryNext();
   });
-  return peerLoadPromise;
+  return mqttLoadPromise;
 }
-function ensurePeerReady(){
-  if (peerImplOverride) return Promise.resolve(true);
-  return loadPeerJS();
+function ensureTransportReady(){
+  if (transportImpl) return Promise.resolve(true);
+  return loadMqttJS();
 }
-function peerCtor(){ return peerImplOverride || window.Peer; }
 
-function peerErrorMessage(type){
-  switch (type){
-    case 'peer-unavailable': return '방을 찾을 수 없어요. 4자리 코드를 확인해 주세요.';
-    case 'unavailable-id': return '방 코드가 겹쳤어요. 다시 시도해 주세요.';
-    case 'network': case 'server-error': case 'socket-error': case 'socket-closed':
-      return '시그널링 서버에 연결할 수 없어요. 네트워크를 확인해 주세요.';
-    case 'browser-incompatible': return '이 브라우저는 온라인 대전을 지원하지 않아요.';
-    case 'webrtc': return '상대와 직접 연결을 맺지 못했어요. 같은 Wi-Fi인지 확인해 주세요.';
-    case 'disconnected': return '연결이 끊겼어요. 다시 시도해 주세요.';
-    default: return '연결에 실패했어요. 잠시 뒤 다시 시도해 주세요.';
+/* ── MQTT-over-WSS 전송 링크 ──
+   opts: { role:'host'|'guest', code, onOpen(), onMessage(msg, brokerKey), onClose(reason), onFail(reason) }
+   반환 link: { send(msg) → bool, lock(brokerKey?), isConnected() → bool, wake(), close(), brokerKey() }
+   · 처음에는 MQTT_BROKERS 전부에 동시에 붙어 본다. 하나라도 구독까지 끝나면 onOpen().
+   · lock() 전에는 send()가 연결된 모든 브로커로 발행하고,
+     lock() 뒤에는 핸드셰이크가 오간 브로커 하나에만 발행한다. 나머지 연결은 닫는다.
+   · lock() 뒤 연결이 끊기면 재연결을 시도하고, 4초 안에 돌아오지 않으면 onClose('lost'). */
+function mqttLinkCreate(opts){
+  var role = opts.role, code = opts.code;
+  var inTopic = TC_TOPIC_BASE + code + (role === 'host' ? '/g2h' : '/h2g');
+  var outTopic = TC_TOPIC_BASE + code + (role === 'host' ? '/h2g' : '/g2h');
+  var entries = [];          // { key, client, ready, connected, off }
+  var locked = null;         // 핸드셰이크로 고정된 entry
+  var opened = false, closed = false;
+  var lastSrc = null;        // 마지막으로 메시지를 배달한 entry
+  var closeTimer = null, failTimer = null;
+  var seen = {}, seenCount = 0;
+
+  function emit(name, a, b){
+    try { if (typeof opts[name] === 'function') opts[name](a, b); } catch (e){}
   }
+
+  function attach(b){
+    var e = { key: b.key, client: null, ready: false, connected: false, fails: 0, dead: false };
+    entries.push(e);
+    var c;
+    try {
+      c = window.mqtt.connect(b.url, {
+        clientId: 'tcpark-' + code + '-' + role.charAt(0) + '-' + Math.random().toString(36).slice(2, 10),
+        username: b.username || undefined,
+        password: b.password || undefined,
+        connectTimeout: 9000,
+        reconnectPeriod: 1500,
+        keepalive: 30,
+        clean: true,
+        protocolVersion: 4
+      });
+    } catch (err){ e.dead = true; return e; }
+    e.client = c;
+    c.on('connect', function(){
+      if (closed || e.dead || (locked && locked !== e)){ try { c.end(true); } catch (err){} return; }
+      e.connected = true; e.fails = 0;
+      c.subscribe(inTopic, { qos: 1 }, function(err){
+        if (closed || e.dead || (locked && locked !== e) || err) return;
+        if (!e.ready){
+          e.ready = true;
+          if (!opened){
+            opened = true;
+            clearTimeout(failTimer); failTimer = null;
+            emit('onOpen');
+          }
+        }
+      });
+      if (closeTimer){ clearTimeout(closeTimer); closeTimer = null; }
+    });
+    c.on('message', function(topic, payload, packet){
+      if (closed) return;
+      if (String(topic) !== inTopic) return;
+      if (locked && locked !== e) return;
+      if (packet && packet.messageId != null){
+        if (seen[packet.messageId]) return;         // QoS 1 중복 배달 무시
+        seen[packet.messageId] = 1;
+        if (++seenCount > 400){ seen = {}; seenCount = 0; }
+      }
+      var msg;
+      try { msg = JSON.parse(String(payload)); } catch (err){ return; }
+      if (!msg || typeof msg !== 'object') return;
+      lastSrc = e;
+      emit('onMessage', msg, e.key);
+    });
+    c.on('error', function(){ /* 연결 실패 — 'close'와 재연결로 수습한다 */ });
+    c.on('close', function(){
+      if (closed || e.dead) return;
+      e.connected = false;
+      if (locked){
+        if (locked !== e) return;
+        e.ready = false;
+        if (!closeTimer){
+          closeTimer = setTimeout(function(){
+            closeTimer = null;
+            if (!closed && locked && !locked.connected){ closed = true; emit('onClose', 'lost'); }
+          }, 4000);
+        }
+      } else if (!e.ready){
+        // 핸드셰이크 전 — 막힌 브로커는 몇 번만 다시 시도하고 손을 뗐다 (다른 브로커가 본다)
+        e.fails++;
+        if (e.fails >= 4){ e.dead = true; try { c.end(true); } catch (err){} }
+      }
+    });
+    return e;
+  }
+
+  for (var i = 0; i < MQTT_BROKERS.length; i++) attach(MQTT_BROKERS[i]);
+  failTimer = setTimeout(function(){
+    failTimer = null;
+    if (!opened && !closed) emit('onFail', 'no-broker');
+  }, 12000);
+
+  function lock(brokerKey){
+    if (locked || closed) return;
+    var pick = null, k;
+    for (k = 0; k < entries.length; k++){
+      if (brokerKey && entries[k].key === brokerKey && entries[k].connected){ pick = entries[k]; break; }
+    }
+    if (!pick && lastSrc && lastSrc.connected) pick = lastSrc;
+    if (!pick){ for (k = 0; k < entries.length; k++) if (entries[k].connected){ pick = entries[k]; break; } }
+    if (!pick) return;
+    locked = pick;
+    for (k = 0; k < entries.length; k++){
+      var x = entries[k];
+      if (x === locked) continue;
+      try { if (x.client) x.client.end(true); } catch (err){}
+    }
+  }
+
+  function send(msg){
+    if (closed) return false;
+    var payload;
+    try { payload = JSON.stringify(msg); } catch (err){ return false; }
+    var targets = [], k;
+    if (locked){ if (locked.connected && locked.client) targets.push(locked); }
+    else { for (k = 0; k < entries.length; k++) if (entries[k].ready && entries[k].connected) targets.push(entries[k]); }
+    var ok = false;
+    for (k = 0; k < targets.length; k++){
+      try {
+        targets[k].client.publish(outTopic, payload, { qos: 1, retain: false }, function(){});
+        ok = true;
+      } catch (err){}
+    }
+    return ok;
+  }
+
+  function isConnected(){
+    if (closed) return false;
+    if (locked) return !!locked.connected;
+    return opened;
+  }
+
+  function wake(){
+    if (closed) return;
+    var list = locked ? [locked] : entries;
+    for (var k = 0; k < list.length; k++){
+      var e = list[k];
+      if (!e.client) continue;
+      try {
+        if (e.connected) e.client.subscribe(inTopic, { qos: 1 });
+        else e.client.reconnect();
+      } catch (err){}
+    }
+  }
+
+  function close(){
+    if (closed) return;
+    closed = true;
+    clearTimeout(closeTimer); closeTimer = null;
+    clearTimeout(failTimer); failTimer = null;
+    for (var k = 0; k < entries.length; k++){
+      var e = entries[k];
+      e.ready = false; e.connected = false;
+      try { if (e.client && e.client.end) e.client.end(true); } catch (err){}
+    }
+  }
+
+  return {
+    send: send, lock: lock, isConnected: isConnected, wake: wake, close: close,
+    brokerKey: function(){ return locked ? locked.key : ''; }
+  };
 }
 
+/* ── 전송 계층 다루기 ── */
+function sendRaw(msg){
+  var o = G.online;
+  if (!o || !o.link) return false;
+  var m = {}, k;
+  for (k in msg) if (Object.prototype.hasOwnProperty.call(msg, k)) m[k] = msg[k];
+  if (o.sid && !m.sid) m.sid = o.sid;
+  return !!o.link.send(m);
+}
 function sendToPeer(msg){
   var o = G.online;
-  if (o && o.conn && o.conn.open !== false){
-    try { o.conn.send(msg); return true; } catch (e){}
-  }
-  return false;
+  if (!o || !o.link || !o.connected) return false;
+  return sendRaw(msg);
 }
 
 function onlineCleanup(){
   var o = G.online;
   if (!o) return;
   clearInterval(o.pingTimer); o.pingTimer = null;
+  clearInterval(o.joinProbeTimer); o.joinProbeTimer = null;
+  clearTimeout(o.joinTimer); o.joinTimer = null;
   clearTimeout(o.shotTimeout); o.shotTimeout = null;
   clearTimeout(o.connectTimeout); o.connectTimeout = null;
   clearTimeout(o.emojiTimer); o.emojiTimer = null;
-  if (o.conn){ try { o.conn.close(); } catch (e){} }
-  if (o.peer){ try { o.peer.destroy(); } catch (e){} }
-  o.conn = null; o.peer = null;
+  var link = o.link;
+  o.link = null; o.connected = false;
+  if (link){ try { link.close(); } catch (e){} }
 }
 function onlineLeave(){
   var o = G.online;
   if (!o) return;
-  if (o.conn) { try { o.conn.send({ t: 'bye' }); } catch (e){} }
+  if (o.connected && o.link) { try { sendRaw({ t: 'bye' }); } catch (e){} }
   onlineCleanup();
   G.online = freshOnlineState();
   hideReactBubble();
@@ -1838,9 +2036,11 @@ function onlineOpenLobby(opts){
 function onlineFail(message){
   var o = G.online;
   clearTimeout(o.connectTimeout); o.connectTimeout = null;
-  if (o.conn){ try { o.conn.close(); } catch (e){} }
-  if (o.peer){ try { o.peer.destroy(); } catch (e){} }
-  o.conn = null; o.peer = null;
+  clearTimeout(o.joinTimer); o.joinTimer = null;
+  clearInterval(o.joinProbeTimer); o.joinProbeTimer = null;
+  var link = o.link;
+  o.link = null; o.connected = false;
+  if (link){ try { link.close(); } catch (e){} }
   o.status = 'error';
   o.error = message || '연결에 실패했어요. 잠시 뒤 다시 시도해 주세요.';
   if (G.screen !== 'online'){ G.screen = 'online'; G.mode = null; G.over = null; G.busy = false; G.modal = null; renderAll(); }
@@ -1850,6 +2050,42 @@ function onlineRetry(){
   var o = G.online;
   if (o.role === 'guest' && o.code) onlineJoinRoom(o.code);
   else onlineCreateRoom();
+}
+
+/* ── 전송 링크 만들기 (호스트/게스트 공용) ── */
+function createRoomLink(role, code){
+  var o = G.online;
+  var link = null;
+  var cbs = {
+    onOpen: function(){
+      if (G.online !== o || o.link !== link) return;
+      if (role === 'host'){
+        o.status = 'waiting';
+        renderOnline();
+      } else {
+        guestSendJoin();       // 첫 브로커에 붙었다 — join을 보내기 시작한다
+      }
+    },
+    onMessage: function(msg, brokerKey){
+      if (G.online !== o || o.link !== link) return;
+      onlineOnMsg(msg, brokerKey);
+    },
+    onClose: function(){
+      if (G.online !== o || o.link !== link) return;
+      onlineOnDisconnect();
+    },
+    onFail: function(){
+      if (G.online !== o || o.link !== link) return;
+      onlineFail('인터넷 연결을 확인해 주세요. 온라인 대전 중계 서버에 연결하지 못했어요.');
+    }
+  };
+  if (transportImpl){
+    link = transportImpl({ role: role, code: code, onOpen: cbs.onOpen, onMessage: cbs.onMessage, onClose: cbs.onClose, onFail: cbs.onFail, topicBase: TC_TOPIC_BASE });
+  } else {
+    link = mqttLinkCreate({ role: role, code: code, onOpen: cbs.onOpen, onMessage: cbs.onMessage, onClose: cbs.onClose, onFail: cbs.onFail });
+  }
+  o.link = link;
+  return link;
 }
 
 /* ── 방 만들기 (호스트) ── */
@@ -1864,43 +2100,16 @@ function onlineCreateRoom(){
   if (keepName) lsSet('tc.pref.name', keepName);
   hideReactBubble();
   renderOnline();
-  ensurePeerReady().then(function(ok){
+  ensureTransportReady().then(function(ok){
     if (G.online !== o || o.status !== 'creating') return;
-    if (!ok){ onlineFail('온라인 연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인하거나, 앱 안이라면 브라우저에서 https://thendp83.github.io/arcade/touche-coule/ 로 열어 주세요.'); return; }
-    openHostPeer(0);
+    if (!ok){ onlineFail(TRANSPORT_LOAD_FAIL); return; }
+    openHostLink(genRoomCode());
   });
 }
-function openHostPeer(tries){
+function openHostLink(code){
   var o = G.online;
-  var code = genRoomCode();
   o.code = code;
-  var Ctor = peerCtor();
-  var peer;
-  try { peer = new Ctor(PEER_PREFIX + code, { debug: 0 }); }
-  catch (e){ onlineFail('방을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.'); return; }
-  o.peer = peer;
-  peer.on('open', function(){
-    if (G.online !== o || o.peer !== peer) return;
-    o.status = 'waiting';
-    renderOnline();
-  });
-  peer.on('connection', function(conn){
-    if (G.online !== o || o.peer !== peer){ try { conn.close(); } catch (e){} return; }
-    bindConn(conn, 'host');
-  });
-  peer.on('error', function(err){
-    if (G.online !== o || o.peer !== peer) return;
-    var type = err && err.type;
-    if (type === 'unavailable-id' && tries < 4){
-      try { peer.destroy(); } catch (e){}
-      openHostPeer(tries + 1); return;
-    }
-    onlineFail(peerErrorMessage(type));
-  });
-  peer.on('disconnected', function(){
-    if (G.online !== o || o.peer !== peer) return;
-    try { peer.reconnect(); } catch (e){}
-  });
+  createRoomLink('host', code);
   renderOnline();
 }
 
@@ -1917,76 +2126,73 @@ function onlineJoinRoom(rawCode){
   var keepName = readNameInput();
   G.online = freshOnlineState();
   o = G.online;
-  o.role = 'guest'; o.code = code; o.myName = keepName; o.status = 'connecting';
+  o.role = 'guest'; o.code = code; o.sid = genSid(); o.myName = keepName; o.status = 'connecting';
   if (keepName) lsSet('tc.pref.name', keepName);
   hideReactBubble();
   var jc = $('#joinCode'); if (jc) jc.value = code;
   renderOnline();
-  ensurePeerReady().then(function(ok){
+  ensureTransportReady().then(function(ok){
     if (G.online !== o || o.status !== 'connecting') return;
-    if (!ok){ onlineFail('온라인 연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인하거나, 앱 안이라면 브라우저에서 https://thendp83.github.io/arcade/touche-coule/ 로 열어 주세요.'); return; }
-    openGuestPeer();
+    if (!ok){ onlineFail(TRANSPORT_LOAD_FAIL); return; }
+    openGuestLink();
   });
 }
-function openGuestPeer(){
+function openGuestLink(){
   var o = G.online;
   if (!o || !o.code) return;
-  var Ctor = peerCtor();
-  var peer;
-  try { peer = new Ctor({ debug: 0 }); }
-  catch (e){ onlineFail('접속을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); return; }
-  o.peer = peer;
   o.status = 'connecting';
   renderOnline();
-  peer.on('open', function(){
-    if (G.online !== o || o.peer !== peer) return;
-    try {
-      var conn = peer.connect(PEER_PREFIX + o.code, { reliable: true, serialization: 'json' });
-      bindConn(conn, 'guest');
-    } catch (e){ onlineFail('접속을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); }
-  });
-  peer.on('error', function(err){
-    if (G.online !== o || o.peer !== peer) return;
-    var type = err && err.type;
-    if (type === 'peer-unavailable') onlineFail('방을 찾을 수 없어요. 4자리 코드를 확인해 주세요.');
-    else onlineFail(peerErrorMessage(type));
-  });
-  clearTimeout(o.connectTimeout);
-  o.connectTimeout = setTimeout(function(){
-    if (G.online === o && o.peer === peer && o.status === 'connecting')
-      onlineFail('응답이 없어요. 코드를 확인하거나 잠시 뒤 다시 시도해 주세요.');
-  }, 12000);
+  createRoomLink('guest', o.code);
+}
+/* 게스트: 브로커에 붙으면 join을 보내고, 호스트가 없으면 8초 뒤 '방을 찾을 수 없어요' */
+function guestSendJoin(){
+  var o = G.online;
+  if (!o || o.role !== 'guest' || o.status !== 'connecting') return;
+  sendRaw({ t: 'join', name: o.myName || 'P2', sid: o.sid });
+  if (!o.joinTimer){
+    o.joinTimer = setTimeout(function(){
+      o.joinTimer = null;
+      if (G.online === o && o.status === 'connecting'){
+        onlineFail('방을 찾을 수 없어요. 4자리 코드를 확인해 주세요.');
+      }
+    }, 8000);
+  }
+  if (!o.joinProbeTimer){
+    o.joinProbeTimer = setInterval(function(){
+      if (G.online !== o || o.status !== 'connecting'){
+        clearInterval(o.joinProbeTimer); o.joinProbeTimer = null; return;
+      }
+      sendRaw({ t: 'join', name: o.myName || 'P2', sid: o.sid });
+    }, 1600);
+  }
 }
 
-function bindConn(conn, role){
+/* 호스트: 게스트의 join을 받으면 그 브로커로 고정하고 welcome을 돌려준다 */
+function onlineHostOnJoin(msg, brokerKey){
   var o = G.online;
-  o.conn = conn;
-  conn.on('open', function(){
-    if (G.online !== o || o.conn !== conn) return;
-    clearTimeout(o.connectTimeout); o.connectTimeout = null;
-    o.lastSeen = nowMs();
-    o.status = 'connected';
-    if (role === 'host'){
-      sendToPeer({ t: 'welcome', name: o.myName || 'P1', keepOnHit: !!G.keepOnHit, code: o.code });
-      onlineEnterSetup();
-    } else {
-      sendToPeer({ t: 'hello', name: o.myName || 'P2' });
-      renderOnline();
-    }
-    startHeartbeat();
-  });
-  conn.on('data', function(data){
-    if (G.online !== o || o.conn !== conn) return;
-    onlineOnMsg(data);
-  });
-  conn.on('close', function(){
-    if (G.online !== o || o.conn !== conn) return;
-    onlineOnDisconnect();
-  });
-  conn.on('error', function(){
-    if (G.online !== o || o.conn !== conn) return;
-    onlineOnDisconnect();
-  });
+  if (!o || o.role !== 'host') return;
+  var sid = String(msg.sid || '').slice(0, 48);
+  if (!sid || o.status === 'creating' || o.status === 'error' || o.status === 'idle') return;
+  if (o.link && o.link.lock) { try { o.link.lock(brokerKey); } catch (e){} }
+  if (o.connected && o.sid === sid && (G.screen === 'setup' || G.screen === 'battle')){
+    // 같은 게스트가 welcome을 놓쳐 다시 join을 보낸 경우 — 판은 그대로 두고 welcome만 다시 보낸다
+    sendToPeer({ t: 'welcome', name: o.myName || 'P1', keepOnHit: !!G.keepOnHit, code: o.code });
+    return;
+  }
+  clearTimeout(o.connectTimeout); o.connectTimeout = null;
+  clearInterval(o.joinProbeTimer); o.joinProbeTimer = null;
+  clearTimeout(o.joinTimer); o.joinTimer = null;
+  o.sid = sid;
+  o.broker = (brokerKey || (o.link && o.link.brokerKey && o.link.brokerKey()) || '');
+  o.peerName = cleanPeerName(msg.name, 1);
+  o.status = 'connected';
+  o.connected = true;
+  o.lastSeen = nowMs();
+  o.gameNo = 0;
+  sendToPeer({ t: 'welcome', name: o.myName || 'P1', keepOnHit: !!G.keepOnHit, code: o.code });
+  onlineEnterSetup();
+  startHeartbeat();
+  renderOnline();
 }
 
 function startHeartbeat(){
@@ -1994,7 +2200,7 @@ function startHeartbeat(){
   clearInterval(o.pingTimer);
   o.lastSeen = nowMs();
   o.pingTimer = setInterval(function(){
-    if (G.online !== o || !o.conn) return;
+    if (G.online !== o || !o.connected) return;
     if (nowMs() - o.lastSeen > 14000){ onlineOnDisconnect(); return; }
     sendToPeer({ t: 'ping', ts: nowMs() });
   }, 4000);
@@ -2064,7 +2270,7 @@ function onlineFire(r, c){
   var myIdx = onlineMyIdx();
   if (G.turn !== myIdx){ Sfx.bad(); return; }
   if (!inB(r, c) || G.boards[1 - myIdx].shots[key(r, c)]) return;
-  if (!o.conn){ toast('연결이 끊겨 있어요'); return; }
+  if (!o.connected || !o.link){ toast('연결이 끊겨 있어요'); return; }
   G.busy = true;
   renderBattle();
   if (!sendToPeer({ t: 'shot', r: r, c: c })){
@@ -2296,6 +2502,7 @@ function onlineOnPeerBye(){
   var o = G.online;
   if (G.over){
     o.left = true;
+    o.connected = false;
     onlineCleanup();
     renderOver();
     return;
@@ -2307,14 +2514,18 @@ function onlineOnDisconnect(){
   if (!o || o.role === null) return;
   if (G.screen === 'home'){ onlineCleanup(); return; }
   clearInterval(o.pingTimer); o.pingTimer = null;
+  clearInterval(o.joinProbeTimer); o.joinProbeTimer = null;
+  clearTimeout(o.joinTimer); o.joinTimer = null;
   clearTimeout(o.connectTimeout); o.connectTimeout = null;
   clearTimeout(o.shotTimeout); o.shotTimeout = null;
-  var conn = o.conn;
-  o.conn = null;
-  if (conn){ try { conn.close(); } catch (e){} }
+  o.connected = false;
+  if (o.role === 'guest'){
+    var link = o.link;
+    o.link = null;
+    if (link){ try { link.close(); } catch (e){} }
+  }
   G.busy = false;
   o.pendingShot = null;
-  if (o.role === 'guest' && o.peer){ try { o.peer.destroy(); } catch (e){} o.peer = null; }
   if (G.screen === 'online' && (o.status === 'waiting' || o.status === 'creating' || o.status === 'connecting')){
     // 아직 게임 전 — 로비에서 다시 대기/재시도
     if (o.status === 'waiting'){ renderOnline(); }
@@ -2330,9 +2541,21 @@ function onlineDcRetry(){
   G.modal = null;
   if (o.role === 'host'){
     G.screen = 'online'; G.mode = null; G.over = null; G.busy = false; G.curtain = null;
-    o.myReady = false; o.peerReady = false;
-    if (o.peer && !o.peer.destroyed){ o.status = 'waiting'; renderAll(); }
-    else { onlineCreateRoom(); }
+    o.myReady = false; o.peerReady = false; o.connected = false; o.sid = '';
+    if (o.link && o.link.isConnected && o.link.isConnected()){
+      o.status = 'waiting'; renderAll();
+    } else {
+      var keepCode = o.code;
+      var dead = o.link; o.link = null;
+      if (dead){ try { dead.close(); } catch (e){} }
+      o.status = 'creating';
+      renderAll();
+      ensureTransportReady().then(function(ok){
+        if (G.online !== o) return;
+        if (!ok){ onlineFail(TRANSPORT_LOAD_FAIL); return; }
+        openHostLink(keepCode || genRoomCode());
+      });
+    }
     return;
   }
   var code = o.code;
@@ -2342,9 +2565,10 @@ function onlineDcRetry(){
 function onlineDcLobby(){
   var o = G.online;
   G.modal = null;
-  if (o.role === 'host' && o.peer && !o.peer.destroyed){
+  if (o.role === 'host' && o.link && o.link.isConnected && o.link.isConnected()){
     G.screen = 'online'; G.mode = null; G.over = null; G.busy = false; G.curtain = null;
-    o.myReady = false; o.peerReady = false; o.status = 'waiting';
+    o.myReady = false; o.peerReady = false; o.connected = false; o.sid = '';
+    o.status = 'waiting';
     renderAll();
     return;
   }
@@ -2359,9 +2583,13 @@ function onlineDcLobby(){
 }
 
 /* ── 메시지 수신 ── */
-function onlineOnMsg(msg){
+function onlineOnMsg(msg, brokerKey){
   if (!msg || typeof msg !== 'object') return;
   var o = G.online;
+  if (!o) return;
+  if (msg.t === 'join'){ onlineHostOnJoin(msg, brokerKey); return; }
+  // 다른 게임 세션(같은 코드로 이전에 오간 메시지 등)에서 늦게 온 메시지는 무시한다
+  if (msg.sid && o.sid && String(msg.sid) !== String(o.sid)) return;
   o.lastSeen = nowMs();
   switch (msg.t){
     case 'ping': sendToPeer({ t: 'pong', ts: msg.ts }); break;
@@ -2371,11 +2599,22 @@ function onlineOnMsg(msg){
       if (G.screen === 'setup' && G.mode === 'online') renderSetup();
       break;
     case 'welcome':
-      if (o.role !== 'guest') break;
+      if (o.role !== 'guest' || o.connected) break;
+      if (msg.sid && String(msg.sid) !== String(o.sid)) break;
+      clearTimeout(o.joinTimer); o.joinTimer = null;
+      clearInterval(o.joinProbeTimer); o.joinProbeTimer = null;
+      clearTimeout(o.connectTimeout); o.connectTimeout = null;
+      if (o.link && o.link.lock) { try { o.link.lock(brokerKey); } catch (e){} }
+      o.broker = (brokerKey || (o.link && o.link.brokerKey && o.link.brokerKey()) || '');
+      o.status = 'connected';
+      o.connected = true;
+      o.lastSeen = nowMs();
       o.peerName = cleanPeerName(msg.name, 0);
       G.keepOnHit = msg.keepOnHit !== false;
       o.gameNo = 0;
+      sendToPeer({ t: 'hello', name: o.myName || 'P2' });
       onlineEnterSetup();
+      startHeartbeat();
       break;
     case 'rules':
       if (o.role === 'guest'){
@@ -2416,6 +2655,8 @@ function renderOnline(){
   var o = G.online;
   if (!o) return;
   var isHost = o.role === 'host';
+  var inapp = $('#inAppWarn');
+  if (inapp) inapp.hidden = !isKakaoTalk();
   var busy = o.status === 'creating' || o.status === 'waiting' || o.status === 'connecting';
   var showHostInfo = isHost && !!o.code && (o.status === 'creating' || o.status === 'waiting');
 
@@ -2467,6 +2708,16 @@ function renderOnline(){
     retry.hidden = o.status !== 'error';
     retry.textContent = (o.role === 'host') ? '새 방 만들기' : '다시 시도';
   }
+}
+
+function isKakaoTalk(){ return /KAKAOTALK/i.test(navigator.userAgent || ''); }
+/* 카톡 공유 → 다른 앱을 보고 돌아왔을 때: 연결이 살아 있으면 하트비트 시계를 되감고,
+   끊겼으면 브로커 재연결·구독을 다시 시도한다 */
+function onlineWake(){
+  var o = G.online;
+  if (!o || !o.link) return;
+  try { if (o.link.wake) o.link.wake(); } catch (e){}
+  if (o.connected && o.link.isConnected && o.link.isConnected()) o.lastSeen = nowMs();
 }
 
 /* ── 초대 링크 복사 · 공유 ── */
@@ -3601,7 +3852,7 @@ function requestHome(){
 
 function goHome(){
   G.epoch++;
-  if (G.mode === 'online' || (G.online && (G.online.role || G.online.peer || G.online.conn || G.online.status === 'disconnected'))){
+  if (G.mode === 'online' || (G.online && (G.online.role || G.online.link || G.online.connected || G.online.status === 'disconnected'))){
     onlineLeave();
   }
   clearRoomParam();
@@ -3766,7 +4017,7 @@ function bindEvents(){
 }
 
 function init(){
-  if (typeof window.__TC_PEER_IMPL__ === 'function') peerImplOverride = window.__TC_PEER_IMPL__;
+  if (typeof window.__TC_TRANSPORT_IMPL__ === 'function') transportImpl = window.__TC_TRANSPORT_IMPL__;
   $('#brandMark').innerHTML = COMPASS_SVG;
   $('#heroEmblem').innerHTML = COMPASS_SVG;
   $('#curtainEmblem').innerHTML = COMPASS_SVG;
@@ -3799,7 +4050,7 @@ function init(){
     endGame: endGame,
     recordStats: recordStats,
     openTurnCurtain: openTurnCurtain,
-    setPeerImpl: function(fn){ peerImplOverride = (typeof fn === 'function') ? fn : null; },
+    setTransportImpl: function(fn){ transportImpl = (typeof fn === 'function') ? fn : null; },
     online: {
       openLobby: onlineOpenLobby,
       createRoom: onlineCreateRoom,
@@ -3812,9 +4063,15 @@ function init(){
       dcRetry: onlineDcRetry,
       dcLobby: onlineDcLobby,
       leave: onlineLeave,
+      wake: onlineWake,
       reset: function(){ onlineLeave(); G.screen = 'home'; renderAll(); }
     }
   };
+
+  // 카톡 공유·다른 앱을 보고 돌아왔을 때 연결을 되살린다
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) onlineWake(); });
+  window.addEventListener('pageshow', function(e){ if (e.persisted) onlineWake(); });
+  window.addEventListener('online', function(){ onlineWake(); });
 
   // ?room=CODE (또는 #room=CODE) 초대 링크로 열렸으면 바로 게스트 접속
   var autoCode = roomFromUrl();
