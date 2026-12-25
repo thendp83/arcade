@@ -237,8 +237,8 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
 
-  /* ── 키 덱 (모바일: 두 엄지 분리 배치) ──
-     왼쪽 엄지 = ◀ ▶ / ▼ , 오른쪽 엄지 = 큰 회전 버튼.
+  /* ── 키 덱 (모바일: 두 엄지 분리 배치, 회전 버튼 하나) ──
+     왼쪽 엄지 = ◀ ▶ / ▼ , 오른쪽 엄지 = 큰 회전 버튼 하나(반시계, ↑와 같은 방향).
      위험한 홀드·드롭은 맨 윗줄 양 끝으로 떼어 놓고, 이동·회전과는 16px 이상 띄운다.
      양손 엄지가 각자 자리를 지키므로 옆 버튼을 잘못 누를 일이 없다. */
   .deck {
@@ -250,7 +250,7 @@
       "hold .    drop"
       "left right rot"
       "down down  rot";
-    column-gap: 16px;
+    column-gap: 18px;
     row-gap: 16px;
     padding: 4px 2px 0;
     touch-action: manipulation;
