@@ -1,0 +1,2570 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>뚜셰-쿨레 · 해전 게임</title>
+<meta name="description" content="프랑스 해전 보드게임 Touché-coulé(뚜셰-쿨레). 1인 AI 대전과 같은 폰 2인 대전을 가림막과 함께 — Plouf! Touché! Coulé! Victoire!">
+<meta name="theme-color" content="#0b1f33">
+<style>
+/* ─────────────────────────────────────────────────────────────────────
+   뚜셰-쿨레 (Touché-coulé) — 이 화면의 얼굴
+   이 페이지가 될 수 있는 것 셋:
+   1) 야간 함교의 해도 작도대 — 유리 밑 청회색 바다 위에 크림색 해도 눈금,
+      놋쇠 자와 나침반. (slate navy + warm brass/cream)
+   2) 햇볕에 바랜 양피지 해도와 잉크 나침반. (paper, warm)
+   3) 초록 인광 레이더실. (black + neon green)
+   고른 것: 1번 작도대. "modern maritime chart / navy-slate radar +
+   warm brass & cream"이라는 요청과 밤에 가족이 폰으로 돌려 보는 장면에 맞는다.
+   바탕: 깊은 청회색 바다(#0b1f33). 유리판(원형 레이더 눈금 · 해도 격자) 위에
+   놋쇠 테두리 계기(버튼 · 스위치)와 크림색 세리프 외침(Bodoni Moda),
+   또렷한 Pretendard 한글 자막이 얹힌다.
+   ───────────────────────────────────────────────────────────────────── */
+:root{
+  --navy-950:#06121e;
+  --navy-900:#0a1b2c;
+  --navy-850:#0d2337;
+  --navy-800:#102b42;
+  --navy-700:#173b59;
+  --navy-600:#20507a;
+  --ink:#edf3f7;
+  --cream:#f3e8cf;
+  --cream-2:#d5cbb2;
+  --mute:#9db1c2;
+  --mute-2:#8299ac;
+  --brass:#d3a85c;
+  --brass-hi:#f2d391;
+  --brass-lo:#8d6b32;
+  --coral:#ff6b47;
+  --coral-hi:#ffb391;
+  --coral-lo:#a8361e;
+  --sea:#7fd2d9;
+  --line:rgba(240,228,203,.13);
+  --line-2:rgba(240,228,203,.24);
+  --gold-line:rgba(211,168,92,.45);
+  --font-display:"Bodoni Moda","Hahmlet",Georgia,"Times New Roman",serif;
+  --font-ui:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  --font-num:"Barlow Condensed",Pretendard,-apple-system,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,monospace;
+}
+
+*, *::before, *::after{ box-sizing:border-box; }
+[hidden]{ display:none !important; }
+html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+html, body{ margin:0; padding:0; }
+body{
+  min-height:100dvh;
+  color:var(--ink);
+  font-family:var(--font-ui);
+  font-size:15px;
+  line-height:1.5;
+  background:var(--navy-950);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+  -webkit-tap-highlight-color:transparent;
+}
+button{ font-family:inherit; color:inherit; }
+button:not(:disabled){ -webkit-tap-highlight-color:transparent; }
+:focus-visible{ outline:2px solid var(--brass-hi); outline-offset:2px; }
+h1, h2, p{ margin:0; }
+
+/* ── 배경: 바다 해도 ────────────────────────────────────────────── */
+.sea-bg{
+  position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden;
+  background:
+    radial-gradient(1100px 620px at 50% -8%, rgba(32,88,134,.6), rgba(32,88,134,0) 65%),
+    radial-gradient(820px 520px at 90% 108%, rgba(211,168,92,.13), rgba(211,168,92,0) 62%),
+    linear-gradient(180deg, #0c2238 0%, #081828 55%, #06121e 100%);
+}
+.sea-bg::before{
+  content:""; position:absolute; inset:0;
+  background:
+    repeating-linear-gradient(0deg, rgba(240,228,203,.05) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(90deg, rgba(240,228,203,.05) 0 1px, transparent 1px 72px);
+  -webkit-mask-image:radial-gradient(1200px 820px at 50% 26%, rgba(0,0,0,.95), transparent 86%);
+  mask-image:radial-gradient(1200px 820px at 50% 26%, rgba(0,0,0,.95), transparent 86%);
+}
+.sea-bg::after{
+  content:""; position:absolute; left:50%; top:-260px; width:760px; height:760px;
+  transform:translateX(-50%); border-radius:50%;
+  background:repeating-radial-gradient(circle, rgba(240,228,203,.055) 0 1px, transparent 1px 92px);
+  opacity:.8;
+}
+
+/* ── 앱 틀 ─────────────────────────────────────────────────────── */
+.app{
+  max-width:1120px; margin:0 auto;
+  padding:0 14px calc(26px + env(safe-area-inset-bottom));
+  position:relative;
+}
+.topbar{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin:0 -14px; padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  position:sticky; top:0; z-index:30;
+  background:linear-gradient(180deg, rgba(8,23,38,.96) 0%, rgba(8,23,38,.93) 52%, rgba(8,23,38,.72) 80%, rgba(8,23,38,0) 100%);
+}
+.brand{
+  display:flex; align-items:center; gap:10px; padding:3px 4px 3px 0;
+  background:none; border:0; cursor:pointer; text-align:left; min-height:44px; min-width:0;
+}
+.brand-mark{ width:36px; height:36px; flex:none; color:var(--brass); filter:drop-shadow(0 2px 6px rgba(0,0,0,.45)); display:block; }
+.brand-mark svg{ display:block; width:100%; height:100%; }
+.brand-text{ display:flex; flex-direction:column; min-width:0; }
+.brand-fr{ font-family:var(--font-display); font-style:italic; font-weight:600; font-size:19px; line-height:1.05; color:var(--cream); letter-spacing:.01em; white-space:nowrap; }
+.brand-kr{ font-size:11px; color:var(--mute); letter-spacing:.03em; margin-top:2px; white-space:nowrap; }
+.top-actions{ display:flex; gap:8px; flex:none; }
+.iconbtn{
+  width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
+  background:rgba(255,255,255,.05); border:1px solid var(--line-2); color:var(--cream);
+  cursor:pointer; font-weight:800; font-size:17px; padding:0;
+  transition:background .15s, transform .1s, border-color .15s;
+}
+.iconbtn:hover{ background:rgba(255,255,255,.1); border-color:var(--gold-line); }
+.iconbtn:active{ transform:scale(.94); }
+.iconbtn svg{ width:21px; height:21px; display:block; }
+.iconbtn.is-off{ color:var(--mute-2); }
+
+.screen{ animation:screenIn .28s ease-out both; }
+@keyframes screenIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+
+/* ── 홈 ─────────────────────────────────────────────────────────── */
+#scr-home{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+.hero{ text-align:center; padding:16px 0 4px; position:relative; }
+.hero-emblem{ width:124px; height:124px; margin:0 auto 4px; color:var(--brass); filter:drop-shadow(0 10px 26px rgba(0,0,0,.5)) drop-shadow(0 0 22px rgba(211,168,92,.22)); }
+.hero-emblem svg{ display:block; width:100%; height:100%; }
+.hero-title{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+.hero-fr{
+  font-family:var(--font-display); font-style:italic; font-weight:700;
+  font-size:clamp(38px, 10.5vw, 62px); line-height:1; color:var(--cream); letter-spacing:.005em;
+  text-shadow:0 2px 28px rgba(211,168,92,.28), 0 6px 30px rgba(0,0,0,.5);
+}
+.hero-kr{ font-size:14px; font-weight:700; letter-spacing:.34em; color:var(--brass-hi); padding-left:.34em; }
+.hero-tag{ margin-top:12px; font-size:13.5px; color:var(--mute); line-height:1.6; }
+.hero-tag b{ font-family:var(--font-display); font-style:italic; font-weight:600; color:var(--cream-2); font-size:15px; }
+
+.modes{ display:grid; gap:11px; width:100%; max-width:680px; margin:2px auto 0; }
+.mode-card{
+  display:flex; align-items:center; gap:13px; text-align:left; width:100%;
+  padding:15px 14px; border-radius:var(--radius); cursor:pointer; color:inherit;
+  background:linear-gradient(160deg, rgba(23,59,89,.88), rgba(13,35,56,.92));
+  border:1px solid var(--line);
+  box-shadow:0 18px 36px -22px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.07);
+  transition:transform .12s, border-color .15s, box-shadow .15s;
+  min-height:88px;
+}
+.mode-card:hover{ border-color:var(--gold-line); box-shadow:0 18px 36px -20px rgba(0,0,0,.9), 0 0 26px -8px rgba(211,168,92,.35), inset 0 1px 0 rgba(255,255,255,.08); }
+.mode-card:active{ transform:translateY(1px) scale(.992); }
+.mode-ico{
+  width:52px; height:52px; flex:none; display:grid; place-items:center; border-radius:14px;
+  background:radial-gradient(circle at 30% 22%, rgba(243,213,147,.24), rgba(243,213,147,.03));
+  border:1px solid rgba(211,168,92,.32); color:var(--brass-hi);
+}
+.mode-ico svg{ width:29px; height:29px; display:block; }
+.mode-body{ display:flex; flex-direction:column; gap:3px; min-width:0; }
+.mode-title{ font-size:16.5px; font-weight:800; color:var(--cream); line-height:1.3; }
+.mode-title em{ font-family:var(--font-display); font-style:italic; font-weight:500; font-size:16px; color:var(--brass-hi); margin-left:5px; letter-spacing:.01em; }
+.mode-desc{ font-size:12.5px; color:var(--mute); line-height:1.5; }
+.mode-go{ margin-left:auto; flex:none; font-family:var(--font-display); font-size:28px; line-height:1; color:var(--brass); padding-left:4px; }
+
+.stats-card{
+  width:100%; max-width:680px; margin:0 auto; display:flex; align-items:stretch; gap:8px;
+  padding:12px 12px; border-radius:16px; background:rgba(9,26,43,.6); border:1px solid var(--line);
+}
+.stat{ flex:1; text-align:center; display:flex; flex-direction:column; gap:1px; padding:2px 2px; min-width:0; }
+.stat span{ font-size:11px; color:var(--mute); white-space:nowrap; }
+.stat b{ font-family:var(--font-num); font-weight:600; font-size:24px; line-height:1.15; color:var(--cream); letter-spacing:.02em; }
+.stat b small{ font-size:12px; font-family:var(--font-ui); color:var(--mute); margin-left:2px; font-weight:500; }
+.stat-empty{ flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; padding:2px 0; }
+.stat-empty b{ font-size:13.5px; color:var(--cream); font-weight:700; }
+.stat-empty span{ font-size:12px; color:var(--mute); }
+.fineprint{ text-align:center; font-size:11.5px; color:var(--mute-2); line-height:1.7; margin-top:2px; }
+
+@media (min-width:880px){
+  .modes{ grid-template-columns:1fr 1fr; max-width:780px; }
+  .stats-card{ max-width:780px; }
+  .hero{ padding-top:26px; }
+}
+
+/* ── 화면 머리 ──────────────────────────────────────────────────── */
+.scr-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:2px 2px 9px; }
+.scr-title{ font-size:22px; font-weight:800; color:var(--cream); letter-spacing:-.01em; line-height:1.2; }
+.scr-title em{ font-family:var(--font-display); font-style:italic; font-weight:500; font-size:19px; color:var(--brass-hi); margin-left:8px; letter-spacing:.01em; }
+.scr-sub{ font-size:12.5px; color:var(--mute); line-height:1.5; margin-top:4px; }
+.tag{
+  flex:none; font-family:var(--font-num); font-weight:600; letter-spacing:.09em; font-size:14.5px;
+  padding:4px 12px; border:1px solid var(--gold-line); border-radius:999px;
+  color:var(--brass-hi); background:rgba(211,168,92,.1); white-space:nowrap;
+}
+
+/* ── 해도 판 (board) ────────────────────────────────────────────── */
+.board-col{ display:flex; flex-direction:column; align-items:center; gap:10px; min-width:0; width:100%; --board-max:480px; }
+.board-wrap{
+  display:grid; grid-template-columns:16px minmax(0,1fr); grid-template-rows:16px minmax(0,1fr);
+  width:min(100%, var(--board-max));
+}
+.board-wrap > .board{ grid-column:2; grid-row:2; min-width:0; }
+#scr-setup .board-wrap{ width:min(100%, var(--board-max), max(250px, calc(100dvh - 548px))); }
+.axis-top{ grid-column:2; grid-row:1; display:grid; grid-template-columns:repeat(10,1fr); align-items:center; }
+.axis-top span{ text-align:center; font-family:var(--font-num); font-size:12px; letter-spacing:.08em; color:rgba(242,231,207,.58); line-height:1; }
+.axis-left{ grid-column:1; grid-row:2; display:grid; grid-template-rows:repeat(10,1fr); align-items:center; }
+.axis-left span{ text-align:center; font-family:var(--font-num); font-size:12px; letter-spacing:.02em; color:rgba(242,231,207,.58); line-height:1; }
+
+.board{
+  position:relative; aspect-ratio:1/1; width:100%; border-radius:14px; overflow:hidden; isolation:isolate;
+  background:radial-gradient(120% 90% at 28% 8%, #1c476c 0%, #13385a 42%, #0c2841 100%);
+  box-shadow:0 0 0 1px rgba(211,168,92,.45), 0 0 0 5px rgba(6,18,31,.72), 0 26px 46px -20px rgba(0,0,0,.8), inset 0 0 70px rgba(3,12,22,.55);
+}
+.board--mini{ border-radius:9px; box-shadow:0 0 0 1px rgba(211,168,92,.42), 0 10px 22px -12px rgba(0,0,0,.7), inset 0 0 24px rgba(3,12,22,.5); }
+.board-grid{
+  position:absolute; inset:0; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(to right, rgba(240,228,203,.085) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(240,228,203,.085) 1px, transparent 1px),
+    linear-gradient(to right, rgba(240,228,203,.17) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(240,228,203,.17) 1px, transparent 1px);
+  background-size:10% 10%, 10% 10%, 50% 50%, 50% 50%;
+}
+.board-radar{ position:absolute; inset:0; pointer-events:none; z-index:0; }
+.board-radar svg{ display:block; width:100%; height:100%; }
+.board-sweep{
+  position:absolute; left:50%; top:50%; width:150%; aspect-ratio:1/1; margin:-75% 0 0 -75%;
+  border-radius:50%; pointer-events:none; z-index:0; mix-blend-mode:screen; opacity:.14;
+  background:conic-gradient(from 0deg, rgba(127,210,217,0) 0deg, rgba(127,210,217,0) 312deg, rgba(127,210,217,.5) 352deg, rgba(127,210,217,0) 360deg);
+  animation:sweep 13s linear infinite;
+}
+@keyframes sweep{ to{ transform:rotate(360deg); } }
+.board--mini .board-radar, .board--mini .board-sweep{ display:none; }
+
+/* 함선 그림 공통 (SVG 조각) */
+.svgship{ display:block; overflow:visible; }
+.svgship .hull{ fill:var(--hull, #efe0bc); stroke:var(--hull-line, #c59b56); stroke-width:.42; }
+.svgship .detail{ fill:var(--detail, #15324c); }
+.svgship .hi{ fill:var(--detail-2, #f6eedb); }
+.svgship .line{ fill:none; stroke:var(--detail, #15324c); stroke-width:.42; stroke-linecap:round; stroke-linejoin:round; }
+.svgship .line.thin{ stroke-width:.27; }
+.svgship .line.dash{ stroke-width:.3; stroke-dasharray:1.3 1.05; }
+
+.ships-layer{ position:absolute; inset:0; z-index:1; pointer-events:none; }
+.ghost-layer{ position:absolute; inset:0; z-index:2; pointer-events:none; }
+.ship{
+  position:absolute;
+  --hull:#efe0bc; --hull-line:#c59b56; --detail:#15324c; --detail-2:#f6eedb;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));
+  transition:opacity .2s;
+}
+.ship svg{ width:100%; height:100%; display:block; }
+.ship.vert{ transform-origin:0 0; transform:translateX(calc(100% / var(--len))) rotate(90deg); }
+.ship--own-sunk{ opacity:.8; }
+.ship--sunk{
+  --hull:rgba(255,107,71,.17); --hull-line:rgba(255,150,116,.9); --detail:rgba(255,160,126,.6); --detail-2:rgba(255,180,150,.75);
+  filter:drop-shadow(0 0 9px rgba(255,107,71,.4));
+}
+.ship--reveal{ animation:shipReveal .7s cubic-bezier(.2,.9,.3,1.15) both; }
+@keyframes shipReveal{
+  0%{ opacity:0; filter:brightness(3) drop-shadow(0 0 22px rgba(255,220,170,1)); }
+  45%{ opacity:1; filter:brightness(2.2) drop-shadow(0 0 18px rgba(255,150,100,.95)); }
+  100%{ opacity:1; }
+}
+.ship--ghost{
+  --hull:rgba(243,213,147,.44); --hull-line:#f0cf8e; --detail:rgba(243,213,147,.55); --detail-2:rgba(255,240,205,.7);
+  filter:drop-shadow(0 0 8px rgba(243,213,147,.3)); opacity:.92;
+}
+.ship--ghost.is-bad{
+  --hull:rgba(255,107,71,.34); --hull-line:#ff9a7a; --detail:rgba(255,140,110,.6); --detail-2:rgba(255,190,160,.7);
+  filter:none;
+}
+/* 배치 미리보기(draft) — 아직 확정 전인 반투명 함선 + 놋쇠 점선 테두리 */
+.draft-layer{ position:absolute; inset:0; z-index:2; pointer-events:none; }
+.draft-outline{
+  position:absolute; border:2px dashed rgba(243,213,147,.92); border-radius:10px;
+  background:rgba(243,213,147,.09);
+  box-shadow:0 0 0 1px rgba(6,18,31,.55), inset 0 0 14px rgba(243,213,147,.2);
+  animation:draftPulse 1.5s ease-in-out infinite;
+}
+.draft-outline.is-bad{
+  border-color:rgba(255,120,88,.95); background:rgba(255,107,71,.15);
+  box-shadow:0 0 0 1px rgba(6,18,31,.55), inset 0 0 16px rgba(255,107,71,.3);
+  animation:none;
+}
+@keyframes draftPulse{ 0%,100%{ border-color:rgba(243,213,147,.95); } 50%{ border-color:rgba(243,213,147,.5); } }
+.ship--draft{ opacity:.55; filter:drop-shadow(0 0 10px rgba(243,213,147,.45)); transition:none; }
+.ship--draft.is-bad{
+  opacity:.5;
+  --hull:rgba(255,140,110,.85); --hull-line:#ffb391; --detail:rgba(255,150,120,.9); --detail-2:rgba(255,205,180,.9);
+  filter:drop-shadow(0 0 10px rgba(255,107,71,.5));
+}
+.ship--snap svg{ animation:shipSnap .34s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes shipSnap{
+  0%{ transform:scale(1.14); filter:brightness(2.2) drop-shadow(0 0 5px rgba(255,236,190,1)); }
+  55%{ transform:scale(.97); }
+  100%{ transform:scale(1); filter:brightness(1); }
+}
+.ship--pick{ filter:drop-shadow(0 0 9px rgba(243,213,147,.85)); }
+
+/* 칸 */
+.cells{ position:absolute; inset:0; z-index:3; }
+.cell{
+  position:absolute; width:10%; height:10%; margin:0; padding:0; border:0; border-radius:0;
+  background:transparent; color:inherit; display:grid; place-items:center;
+  cursor:pointer; touch-action:manipulation; -webkit-appearance:none; appearance:none;
+}
+.cell.is-static, .board--static .cell{ cursor:default; }
+.cell.is-static{ pointer-events:none; }
+.cell:focus-visible{ outline:2px solid var(--brass-hi); outline-offset:-3px; z-index:4; }
+.cell.is-setup:hover{ background:rgba(243,213,147,.08); }
+.cell.is-setup:active{ background:rgba(243,213,147,.16); }
+.cell.ghost-ok{ background:rgba(243,213,147,.1); }
+.cell.ghost-bad{ background:rgba(255,107,71,.18); }
+.cell.draft-ok{ background:rgba(243,213,147,.06); }
+.cell.draft-bad{ background:rgba(255,107,71,.22); }
+.cell.is-target::after{
+  content:""; position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px;
+  background:
+    linear-gradient(var(--brass-hi), var(--brass-hi)) center/100% 1.2px no-repeat,
+    linear-gradient(var(--brass-hi), var(--brass-hi)) center/1.2px 62% no-repeat;
+  opacity:0; transition:opacity .12s; pointer-events:none; border-radius:2px;
+}
+@media (hover:hover){
+  .cell.is-target:hover{ background:radial-gradient(circle at 50% 50%, rgba(243,213,147,.26), rgba(243,213,147,.04) 72%); box-shadow:inset 0 0 0 1px rgba(243,213,147,.5); }
+  .cell.is-target:hover::after{ opacity:.9; }
+}
+.cell.is-target:active{ background:radial-gradient(circle at 50% 50%, rgba(243,213,147,.42), rgba(243,213,147,.1) 72%); box-shadow:inset 0 0 0 1px rgba(243,213,147,.85); }
+.cell.is-target:active::after{ opacity:1; }
+.cell.fx-bad{ animation:badFlash .4s ease-out; }
+@keyframes badFlash{
+  0%{ box-shadow:inset 0 0 0 2px rgba(255,107,71,.95), inset 0 0 16px rgba(255,107,71,.6); background:rgba(255,107,71,.28); }
+  100%{ box-shadow:inset 0 0 0 2px rgba(255,107,71,0); background:rgba(255,107,71,0); }
+}
+.cell.is-miss{ background:radial-gradient(circle at 50% 50%, rgba(127,210,217,.16), rgba(127,210,217,.03) 70%); }
+.cell.is-hit{ background:radial-gradient(circle at 50% 50%, rgba(255,107,71,.4), rgba(255,107,71,.08) 72%); }
+.cell.is-sunk{
+  background:
+    repeating-linear-gradient(135deg, rgba(255,107,71,.2) 0 4px, rgba(255,107,71,.05) 4px 8px),
+    rgba(160,48,26,.22);
+}
+.cell.is-hit .mk-hit svg{ animation:mkIn .35s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes mkIn{ from{ transform:scale(.2) rotate(-40deg); opacity:.2; } to{ transform:none; opacity:1; } }
+
+.mk{ position:relative; display:grid; place-items:center; pointer-events:none; }
+.mk-miss{
+  width:30%; height:30%; border-radius:50%;
+  border:1.5px solid rgba(186,227,235,.8); background:rgba(127,210,217,.16);
+  box-shadow:0 0 8px rgba(127,210,217,.35);
+}
+.mk-miss::after{ content:""; width:32%; height:32%; border-radius:50%; background:rgba(223,246,249,.9); }
+.mk-hit{ width:64%; height:64%; }
+.mk-hit svg{ display:block; width:100%; height:100%; filter:drop-shadow(0 0 5px rgba(255,107,71,.85)); }
+
+/* FX 층 */
+.fx-layer{ position:absolute; inset:0; z-index:6; pointer-events:none; overflow:hidden; border-radius:inherit; }
+.ripple{
+  position:absolute; width:10%; aspect-ratio:1/1; border-radius:50%;
+  border:1.5px solid rgba(186,232,240,.9);
+  transform:translate(-50%,-50%) scale(.25);
+  animation:ripple .9s ease-out forwards;
+}
+.ripple.r2{ animation-delay:.13s; border-color:rgba(186,232,240,.5); }
+@keyframes ripple{
+  0%{ transform:translate(-50%,-50%) scale(.25); opacity:.95; }
+  100%{ transform:translate(-50%,-50%) scale(3.1); opacity:0; }
+}
+.burst{
+  position:absolute; width:10%; aspect-ratio:1/1; border-radius:50%;
+  transform:translate(-50%,-50%) scale(.3);
+  background:radial-gradient(circle, rgba(255,238,200,.98) 0%, rgba(255,170,95,.92) 26%, rgba(255,107,71,.55) 50%, rgba(255,107,71,0) 72%);
+  animation:burst .62s cubic-bezier(.15,.8,.3,1) forwards;
+}
+@keyframes burst{
+  0%{ transform:translate(-50%,-50%) scale(.25); opacity:1; }
+  55%{ transform:translate(-50%,-50%) scale(2.3); opacity:.95; }
+  100%{ transform:translate(-50%,-50%) scale(2.9); opacity:0; }
+}
+.burst--sunk{ width:15%; animation-duration:.85s; }
+.burst--ring{
+  background:none; border:2px solid rgba(255,200,140,.85); width:12%; animation:burstRing .95s ease-out .05s forwards;
+}
+@keyframes burstRing{
+  0%{ transform:translate(-50%,-50%) scale(.3); opacity:.95; }
+  100%{ transform:translate(-50%,-50%) scale(4.4); opacity:0; }
+}
+.spark{
+  position:absolute; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%;
+  background:radial-gradient(circle, #fff3d0 0%, #ffa055 55%, #ff5a35 100%);
+  box-shadow:0 0 6px rgba(255,140,80,.9);
+  transform:translate(0,0) rotate(var(--a)) translateY(0);
+  animation:spark .72s cubic-bezier(.1,.8,.3,1) forwards;
+}
+@keyframes spark{
+  0%{ transform:rotate(var(--a)) translateY(0); opacity:1; }
+  100%{ transform:rotate(var(--a)) translateY(calc(-1 * var(--d))); opacity:0; }
+}
+.board--mini .spark{ width:4px; height:4px; margin:-2px 0 0 -2px; }
+.shot-tag{
+  position:absolute; transform:translate(-50%,-160%);
+  font-family:var(--font-display); font-style:italic; font-weight:700; font-size:15px;
+  white-space:nowrap; pointer-events:none; z-index:7;
+  text-shadow:0 1px 3px rgba(4,14,25,.95), 0 0 10px rgba(4,14,25,.9);
+  animation:tagUp 1.25s ease-out forwards;
+}
+.board--mini .shot-tag{ font-size:10px; }
+.tag-miss{ color:#cdeef1; }
+.tag-hit{ color:var(--coral-hi); }
+.tag-sunk{ color:var(--brass-hi); }
+@keyframes tagUp{
+  0%{ opacity:0; transform:translate(-50%,-90%) scale(.7); }
+  18%{ opacity:1; transform:translate(-50%,-170%) scale(1.06); }
+  30%{ transform:translate(-50%,-165%) scale(1); }
+  70%{ opacity:1; }
+  100%{ opacity:0; transform:translate(-50%,-260%) scale(1); }
+}
+
+/* ── 배치 화면 ─────────────────────────────────────────────────── */
+.setup-layout{ display:grid; grid-template-columns:minmax(0,1fr); gap:11px; }
+.setup-side{ display:flex; flex-direction:column; gap:8px; min-width:0; }
+.board-hint{ font-size:12.5px; color:var(--mute); text-align:center; line-height:1.5; padding:0 4px; min-height:19px; }
+.palette{ display:flex; gap:8px; overflow-x:auto; padding:1px 2px 5px; scroll-snap-type:x proximity; scrollbar-width:none; min-width:0; }
+.palette::-webkit-scrollbar{ display:none; }
+.pchip{
+  flex:0 0 auto; width:136px; scroll-snap-align:start; display:flex; flex-direction:column; gap:2px;
+  padding:8px 11px 7px; border-radius:14px; text-align:left; cursor:pointer; color:inherit;
+  background:linear-gradient(160deg, rgba(23,59,89,.9), rgba(11,31,50,.94));
+  border:1px solid var(--line); min-height:72px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  transition:border-color .15s, transform .1s, box-shadow .15s;
+  --hull:#e9d7ae; --hull-line:#bd9552; --detail:#17334d; --detail-2:#f4ebd6;
+}
+.pchip:active{ transform:scale(.975); }
+.pchip .ptop{ display:flex; align-items:baseline; justify-content:space-between; gap:6px; width:100%; }
+.pchip .pk{ font-size:13px; font-weight:800; color:var(--cream); white-space:nowrap; }
+.pchip .plen{ font-family:var(--font-num); font-size:13px; letter-spacing:.04em; color:var(--mute); white-space:nowrap; }
+.pchip .psil{ height:17px; width:100%; display:flex; align-items:center; }
+.pchip .psil svg{ height:17px; width:auto; max-width:100%; }
+.pchip .pf{ font-family:var(--font-display); font-style:italic; font-size:12px; color:var(--brass-hi); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+.pchip.is-placed .plen{ color:var(--brass-hi); }
+.pchip.is-placed{ border-color:rgba(211,168,92,.35); }
+.pchip.is-selected{
+  border-color:var(--brass-hi);
+  box-shadow:0 0 0 1px var(--brass-hi), 0 0 24px -6px rgba(243,213,147,.55), inset 0 1px 0 rgba(255,255,255,.08);
+  background:linear-gradient(160deg, rgba(33,74,107,.95), rgba(15,40,62,.96));
+}
+.pchip.is-selected .plen{ color:var(--brass-hi); font-weight:600; }
+
+.ctrl-row{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+.btn-confirm{
+  grid-column:1 / -1; appearance:none; border:0; cursor:pointer; font-family:inherit; font-weight:800; font-size:15.5px;
+  min-height:50px; padding:9px 12px; border-radius:13px; width:100%;
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; overflow:hidden;
+  color:#241708; background:linear-gradient(180deg, #f6da99 0%, #dcb46c 55%, #c1944c 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.62), inset 0 -2px 0 rgba(90,60,15,.35), 0 12px 26px -10px rgba(211,168,92,.6);
+  transition:transform .1s, filter .15s, box-shadow .15s, opacity .15s, background .15s, color .15s;
+}
+.btn-confirm svg{ width:19px; height:19px; flex:none; }
+.btn-confirm em{ font-family:var(--font-display); font-style:italic; font-weight:500; font-size:.88em; opacity:.68; }
+.btn-confirm span{ min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.btn-confirm:not(:disabled){ animation:confirmPulse 1.5s ease-in-out infinite; }
+.btn-confirm:not(:disabled):hover{ filter:brightness(1.05); }
+.btn-confirm:not(:disabled):active{ transform:translateY(1px) scale(.99); filter:brightness(.95); animation:none; }
+.btn-confirm:disabled{ filter:grayscale(.55) brightness(.72); opacity:.52; cursor:not-allowed; box-shadow:none; }
+.btn-confirm.is-bad:disabled{ filter:none; opacity:.92; color:#ffd9cc; background:rgba(120,38,22,.55); box-shadow:inset 0 0 0 1px rgba(255,120,88,.55); }
+@keyframes confirmPulse{
+  0%,100%{ box-shadow:inset 0 1px 0 rgba(255,255,255,.62), inset 0 -2px 0 rgba(90,60,15,.35), 0 12px 26px -10px rgba(211,168,92,.6), 0 0 0 0 rgba(243,213,147,.45); }
+  50%{ box-shadow:inset 0 1px 0 rgba(255,255,255,.62), inset 0 -2px 0 rgba(90,60,15,.35), 0 12px 26px -10px rgba(211,168,92,.72), 0 0 0 4px rgba(243,213,147,.18); }
+}
+.btn-ghost{
+  appearance:none; cursor:pointer; font-family:inherit; font-weight:700; font-size:13.5px; color:var(--cream);
+  padding:8px 8px; min-height:46px; border-radius:12px;
+  background:rgba(255,255,255,.055); border:1px solid var(--line-2);
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap;
+  transition:background .15s, transform .1s, border-color .15s;
+}
+.btn-ghost:hover{ background:rgba(255,255,255,.1); border-color:var(--gold-line); }
+.btn-ghost:active{ transform:translateY(1px) scale(.985); }
+.btn-ghost:disabled{ opacity:.42; cursor:not-allowed; }
+.btn-ghost svg{ width:17px; height:17px; flex:none; color:var(--brass-hi); }
+.btn-ghost kbd{ font-family:var(--font-num); font-size:11.5px; padding:1px 4px; border-radius:4px; border:1px solid var(--line-2); color:var(--mute); background:rgba(0,0,0,.25); }
+
+.btn-primary{
+  appearance:none; border:0; cursor:pointer; font-family:inherit; font-weight:800; font-size:16.5px;
+  color:#241708; padding:13px 20px; min-height:54px; border-radius:15px; width:100%;
+  background:linear-gradient(180deg, #f6da99 0%, #dcb46c 55%, #c1944c 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.62), inset 0 -2px 0 rgba(90,60,15,.35), 0 12px 26px -10px rgba(211,168,92,.6);
+  transition:transform .1s, filter .15s;
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; flex-wrap:wrap;
+}
+.btn-primary em{ font-family:var(--font-display); font-style:italic; font-weight:500; font-size:.9em; opacity:.68; }
+.btn-primary:hover{ filter:brightness(1.04); }
+.btn-primary:active{ transform:translateY(1px) scale(.99); filter:brightness(.95); }
+.btn-primary:disabled{ filter:grayscale(.5) brightness(.72); opacity:.6; cursor:not-allowed; box-shadow:none; }
+
+.rules-box{ display:flex; flex-direction:column; gap:0; padding:3px 13px 5px; border-radius:14px; background:rgba(8,22,36,.62); border:1px solid var(--line); }
+.rules-note{ font-size:11.5px; color:var(--mute); line-height:1.5; margin:2px 0 3px; }
+.opt-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:2px 0; }
+.opt-label{ font-size:13.5px; font-weight:700; color:var(--cream); line-height:1.3; min-width:0; }
+.opt-label small{ display:block; font-weight:400; font-size:11px; color:var(--mute); margin-top:1px; }
+.seg{ display:inline-flex; padding:3px; border-radius:12px; background:rgba(6,18,31,.7); border:1px solid var(--line); gap:2px; flex:none; }
+.seg-btn{
+  border:0; background:transparent; color:var(--mute); font-weight:700; font-size:13px; font-family:inherit;
+  padding:0 13px; min-height:44px; border-radius:9px; cursor:pointer; white-space:nowrap;
+  transition:background .15s, color .15s;
+}
+.seg-btn[aria-checked="true"]{ color:#241708; background:linear-gradient(180deg,#f1d18d,#cfa257); box-shadow:inset 0 1px 0 rgba(255,255,255,.5); }
+.switch{ position:relative; width:58px; height:44px; border:0; background:none; cursor:pointer; padding:0; flex:none; }
+.switch::before{
+  content:""; position:absolute; left:0; right:0; top:50%; height:30px; transform:translateY(-50%);
+  border-radius:999px; background:rgba(255,255,255,.07); border:1px solid var(--line-2);
+  transition:background .15s, border-color .15s;
+}
+.switch .knob{
+  position:absolute; top:50%; left:4px; width:24px; height:24px; margin-top:-12px; border-radius:50%;
+  background:linear-gradient(180deg,#f7e2ae,#d2a85c); box-shadow:0 2px 6px rgba(0,0,0,.5);
+  transition:transform .18s cubic-bezier(.3,1.5,.5,1);
+}
+.switch[aria-checked="true"]::before{ background:rgba(211,168,92,.34); border-color:rgba(211,168,92,.78); }
+.switch[aria-checked="true"] .knob{ transform:translateX(26px); }
+
+@media (min-width:900px){
+  .setup-layout{ grid-template-columns:minmax(0,1fr) 352px; gap:26px; align-items:start; }
+  .board-col{ --board-max:520px; }
+  #scr-setup .board-wrap{ width:min(100%, var(--board-max)); }
+  .setup-side{ padding-top:2px; }
+  .palette{ display:grid; grid-template-columns:1fr 1fr; overflow:visible; padding-bottom:2px; }
+  .pchip{ width:auto; }
+  .palette .pchip:last-child{ grid-column:span 2; }
+}
+
+/* ── 전투 화면 ─────────────────────────────────────────────────── */
+.battle-top{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:2px 2px 9px; flex-wrap:wrap; }
+.turn-pill{
+  display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+  font-size:13.5px; font-weight:700; color:var(--cream); background:rgba(23,59,89,.72); border:1px solid var(--line);
+  min-height:36px;
+}
+.turn-dot{ width:8px; height:8px; border-radius:50%; background:var(--brass-hi); box-shadow:0 0 10px var(--brass-hi); animation:pulse 1.8s ease-in-out infinite; flex:none; }
+.turn-pill.is-ai .turn-dot{ background:var(--coral); box-shadow:0 0 10px var(--coral); }
+.turn-pill.is-busy .turn-dot{ animation:none; opacity:.45; }
+@keyframes pulse{ 0%,100%{ transform:scale(1); opacity:1; } 50%{ transform:scale(.72); opacity:.55; } }
+.battle-meta{ font-family:var(--font-num); font-size:15px; letter-spacing:.06em; color:var(--mute); white-space:nowrap; }
+.battle-meta b{ font-size:19px; color:var(--brass-hi); font-weight:600; margin:0 2px; }
+
+.battle-layout{ display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.battle-layout .board-col{ --board-max:500px; }
+.fleet-strip{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:6px; width:min(100%, var(--board-max)); margin:0 auto; }
+.fchip{
+  position:relative; display:flex; flex-direction:column; align-items:center; gap:1px;
+  padding:6px 2px 5px; border-radius:10px; background:rgba(13,35,56,.74); border:1px solid var(--line);
+  overflow:hidden; min-width:0; transition:background .3s, border-color .3s;
+  --hull:#d6c49c; --hull-line:#b18d51; --detail:#16334c; --detail-2:#f1e6cc;
+}
+.fchip .fsil{ height:17px; width:100%; display:flex; align-items:center; justify-content:center; }
+.fchip .fsil svg{ height:15px; width:auto; max-width:92%; }
+.fchip .fname{ font-size:10.5px; font-weight:800; color:var(--cream); line-height:1.25; white-space:nowrap; }
+.fchip .flen, .fchip .fcall{ height:13px; line-height:13px; font-family:var(--font-num); font-size:11px; letter-spacing:.05em; color:var(--mute); }
+.fchip.is-sunk{ background:rgba(60,22,15,.5); border-color:rgba(255,107,71,.4); }
+.fchip.is-sunk .fsil{ opacity:.62; }
+.fchip.is-sunk .fsil svg{ --hull:rgba(255,107,71,.25); --hull-line:rgba(255,150,116,.85); --detail:rgba(255,160,126,.55); --detail-2:rgba(255,190,160,.7); }
+.fchip.is-sunk .fname{ color:rgba(255,170,140,.85); text-decoration:line-through; text-decoration-color:rgba(255,107,71,.85); text-decoration-thickness:1.5px; }
+.fchip.is-sunk .fcall{ font-family:var(--font-display); font-style:italic; font-weight:700; font-size:11.5px; color:var(--coral-hi); letter-spacing:0; }
+.fchip.is-sunk::after{ content:""; position:absolute; left:4%; right:4%; top:24px; height:1.5px; background:rgba(255,107,71,.8); transform:rotate(-9deg); box-shadow:0 0 6px rgba(255,107,71,.7); pointer-events:none; }
+
+.board-stage{ position:relative; width:100%; display:flex; justify-content:center; }
+.callout{ position:absolute; inset:0; z-index:8; display:grid; place-items:center; pointer-events:none; padding:0 8px; }
+.callout-inner{
+  text-align:center; padding:12px 26px 14px; border-radius:26px; max-width:100%;
+  background:radial-gradient(ellipse at center, rgba(4,14,25,.88) 0%, rgba(4,14,25,.74) 46%, rgba(4,14,25,0) 78%);
+  animation:callPop 1.35s cubic-bezier(.2,.85,.3,1) both;
+}
+.callout-who{ font-size:12px; font-weight:700; letter-spacing:.13em; color:var(--mute); margin-bottom:2px; }
+.callout-fr{
+  font-family:var(--font-display); font-style:italic; font-weight:700;
+  font-size:clamp(34px, 9.5vw, 62px); line-height:1.05; color:var(--cream);
+  text-shadow:0 4px 26px rgba(0,0,0,.72); white-space:nowrap;
+}
+.callout-kr{ font-size:14px; font-weight:800; letter-spacing:.12em; color:var(--cream); margin-top:4px; }
+.callout--miss .callout-fr{ color:#cdeef1; text-shadow:0 0 26px rgba(127,210,217,.55), 0 4px 20px rgba(0,0,0,.6); }
+.callout--hit .callout-fr{ color:var(--coral-hi); text-shadow:0 0 30px rgba(255,107,71,.78), 0 4px 22px rgba(0,0,0,.7); }
+.callout--hit .callout-kr{ color:var(--coral-hi); }
+.callout--sunk .callout-fr{ color:var(--brass-hi); text-shadow:0 0 34px rgba(255,140,70,.88), 0 4px 22px rgba(0,0,0,.7); }
+.callout--sunk .callout-kr{ color:var(--brass-hi); }
+.callout--info .callout-fr{ color:var(--brass-hi); font-size:clamp(30px, 8vw, 50px); text-shadow:0 0 28px rgba(243,213,147,.42), 0 4px 20px rgba(0,0,0,.6); }
+.callout-inner.is-enemy .callout-fr{ font-size:clamp(28px, 8vw, 50px); }
+@keyframes callPop{
+  0%{ opacity:0; transform:scale(.55) rotate(-3deg); }
+  14%{ opacity:1; transform:scale(1.1) rotate(0deg); }
+  24%{ transform:scale(.98); }
+  32%{ transform:scale(1); }
+  74%{ opacity:1; transform:scale(1); }
+  100%{ opacity:0; transform:scale(1.06) translateY(-12px); }
+}
+.battle-foot{ display:flex; justify-content:center; padding:0 2px; min-height:20px; }
+.lastcall{ font-size:12.5px; font-weight:600; color:var(--mute); letter-spacing:.01em; text-align:center; line-height:1.5; }
+.lastcall.tone-hit{ color:var(--coral-hi); }
+.lastcall.tone-sunk{ color:var(--brass-hi); }
+.lastcall.tone-miss{ color:var(--sea); }
+
+.battle-side{ display:grid; grid-template-columns:142px minmax(0,1fr); gap:10px; align-items:stretch; min-width:0; }
+.own-card, .log-card{
+  display:flex; flex-direction:column; gap:7px; padding:10px 10px 10px; border-radius:16px;
+  background:rgba(9,26,43,.62); border:1px solid var(--line); min-width:0;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+.card-head{ display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+.card-title{ font-size:12.5px; font-weight:800; color:var(--cream); white-space:nowrap; }
+.card-sub{ font-family:var(--font-display); font-style:italic; font-size:11.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.own-card .board-wrap{ width:100%; grid-template-columns:0 1fr; grid-template-rows:0 1fr; }
+.own-fleet{ font-size:11px; color:var(--mute); display:flex; gap:5px; flex-wrap:wrap; line-height:1.35; }
+.own-fleet b{ font-family:var(--font-num); font-size:14px; color:var(--cream); font-weight:600; }
+.own-fleet .dotsep{ opacity:.5; }
+.log-card{ flex:1; min-width:0; }
+.log-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; overflow-y:auto; max-height:140px; min-height:0; scrollbar-width:thin; }
+.log-item{ display:flex; align-items:baseline; gap:7px; font-size:12px; line-height:1.35; padding:2px 0; border-bottom:1px dashed rgba(240,228,203,.07); }
+.log-item:last-child{ border-bottom:0; }
+.log-who{ font-family:var(--font-num); font-size:12.5px; letter-spacing:.05em; color:var(--mute); flex:none; min-width:18px; }
+.log-coord{ font-family:var(--font-mono); font-size:11.5px; color:var(--cream); flex:none; }
+.log-res{ font-family:var(--font-display); font-style:italic; font-weight:600; font-size:13.5px; color:var(--cream-2); margin-left:auto; white-space:nowrap; }
+.log-item.tone-miss .log-res{ color:#a9dbe1; }
+.log-item.tone-hit .log-res{ color:var(--coral-hi); }
+.log-item.tone-sunk .log-res{ color:var(--brass-hi); }
+.log-empty{ font-size:11.5px; color:var(--mute-2); line-height:1.5; }
+
+@media (min-width:900px){
+  .battle-layout{ grid-template-columns:minmax(0,1fr) 330px; gap:24px; align-items:start; }
+  .battle-layout .board-col{ --board-max:540px; }
+  .battle-side{ display:flex; flex-direction:column; gap:12px; }
+  .own-card{ padding:12px 12px 12px; }
+  .own-card .board-wrap{ width:min(100%, 230px); margin:0 auto; }
+  .own-fleet{ justify-content:center; }
+  .log-list{ max-height:222px; }
+  .log-item{ font-size:12.5px; }
+}
+
+/* ── 전체 화면 겹침: 가림막 / 결과 / 시트 ─────────────────────── */
+.overlay{
+  position:fixed; inset:0; z-index:80; display:grid; place-items:center;
+  padding:calc(22px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));
+}
+.curtain{
+  z-index:90;
+  background:
+    radial-gradient(120% 80% at 50% 16%, #173c60 0%, #0b2035 46%, #06121f 100%);
+}
+.curtain::before{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg, rgba(240,228,203,.03) 0 1px, transparent 1px 52px),
+    repeating-linear-gradient(90deg, rgba(240,228,203,.03) 0 1px, transparent 1px 52px);
+  -webkit-mask-image:radial-gradient(circle at 50% 42%, black, transparent 82%);
+  mask-image:radial-gradient(circle at 50% 42%, black, transparent 82%);
+}
+.curtain-card{ position:relative; text-align:center; max-width:420px; display:flex; flex-direction:column; align-items:center; gap:11px; animation:curtainIn .4s ease-out both; }
+.curtain-emblem{ width:118px; height:118px; color:var(--brass); opacity:.92; filter:drop-shadow(0 8px 24px rgba(0,0,0,.5)); }
+.curtain-emblem svg{ display:block; width:100%; height:100%; }
+.curtain-kicker{ font-family:var(--font-num); letter-spacing:.3em; font-size:12px; color:var(--brass-hi); padding-left:.3em; }
+.curtain-title{ font-size:26px; font-weight:800; color:var(--cream); line-height:1.3; letter-spacing:-.01em; }
+.curtain-sub{ font-size:13.5px; color:#a8bccb; line-height:1.65; max-width:330px; }
+.curtain .btn-primary{ margin-top:10px; max-width:320px; }
+@keyframes curtainIn{ from{ opacity:0; transform:translateY(10px) scale(.985); } to{ opacity:1; transform:none; } }
+
+.over{ z-index:95; background:rgba(4,12,21,.76); -webkit-backdrop-filter:blur(7px); backdrop-filter:blur(7px); }
+.over-card{
+  width:min(100%, 430px); text-align:center; padding:24px 20px 20px; border-radius:24px;
+  background:linear-gradient(170deg, #15364f 0%, #0c2439 55%, #081a2b 100%);
+  border:1px solid var(--gold-line);
+  box-shadow:0 34px 86px -22px #000, inset 0 1px 0 rgba(255,255,255,.09);
+  animation:overIn .55s cubic-bezier(.2,.9,.3,1.12) both;
+}
+@keyframes overIn{ from{ opacity:0; transform:translateY(14px) scale(.94); } to{ opacity:1; transform:none; } }
+.over-emblem{ width:92px; height:92px; margin:0 auto 2px; color:var(--brass-hi); filter:drop-shadow(0 0 20px rgba(243,213,147,.4)); }
+.over-emblem svg{ display:block; width:100%; height:100%; }
+.over-card.over--lose .over-emblem{ color:#8ea7ba; filter:none; }
+.over-fr{ font-family:var(--font-display); font-style:italic; font-weight:700; font-size:clamp(40px, 12vw, 54px); line-height:1; color:var(--brass-hi); text-shadow:0 0 32px rgba(243,213,147,.4), 0 4px 20px rgba(0,0,0,.5); }
+.over-card.over--lose .over-fr{ color:#9db4c7; text-shadow:none; font-size:clamp(34px, 10vw, 44px); }
+.over-kr{ font-size:20px; font-weight:800; letter-spacing:.16em; color:var(--cream); margin-top:8px; }
+.over-sub{ font-size:13px; color:var(--mute); margin-top:7px; line-height:1.55; }
+.over-stats{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:16px; }
+.over-stat{ background:rgba(255,255,255,.045); border:1px solid var(--line); border-radius:12px; padding:8px 4px 7px; }
+.over-stat b{ display:block; font-family:var(--font-num); font-weight:600; font-size:25px; line-height:1.15; color:var(--cream); }
+.over-stat b small{ font-size:13px; font-family:var(--font-ui); color:var(--mute); font-weight:500; }
+.over-stat span{ font-size:11px; color:var(--mute); }
+.over-record{ font-size:11.5px; color:var(--mute-2); margin-top:10px; letter-spacing:.01em; }
+.over-actions{ display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:16px; }
+.over-actions .btn-primary, .over-actions .btn-ghost{ min-height:50px; font-size:15px; padding:10px 12px; }
+
+.sheet{ z-index:100; background:rgba(4,12,21,.74); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+.sheet-card{
+  width:min(100%, 452px); max-height:88dvh; overflow:auto; padding:20px 18px 18px; border-radius:22px;
+  background:linear-gradient(170deg, #15364f 0%, #0c2337 55%, #081a2b 100%);
+  border:1px solid var(--gold-line);
+  box-shadow:0 34px 86px -22px #000, inset 0 1px 0 rgba(255,255,255,.08);
+  animation:overIn .35s cubic-bezier(.2,.9,.3,1.08) both;
+}
+.sheet-card h2{ font-size:19px; font-weight:800; color:var(--cream); line-height:1.35; }
+.sheet-card h2 em{ font-family:var(--font-display); font-style:italic; font-weight:500; font-size:17px; color:var(--brass-hi); margin-left:6px; }
+.sheet-lead{ font-size:12.5px; color:var(--mute); margin:4px 0 13px; line-height:1.55; }
+.calls{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-bottom:13px; }
+.call-item{ display:flex; align-items:baseline; gap:7px; padding:9px 11px; border-radius:12px; background:rgba(255,255,255,.045); border:1px solid var(--line); min-width:0; }
+.call-item b{ font-family:var(--font-display); font-style:italic; font-weight:700; font-size:18px; color:var(--cream); white-space:nowrap; }
+.call-item span{ font-size:11.5px; color:var(--mute); white-space:nowrap; }
+.call-item.c-miss b{ color:#bfe6ea; }
+.call-item.c-hit b{ color:var(--coral-hi); }
+.call-item.c-sunk b{ color:var(--brass-hi); }
+.call-item.c-win b{ color:var(--brass-hi); }
+.howto{ margin:0; padding:0 0 0 17px; font-size:12.5px; color:var(--ink); display:flex; flex-direction:column; gap:5px; line-height:1.55; }
+.howto li::marker{ color:var(--brass); }
+.howto b{ color:var(--cream); }
+.sheet-actions{ margin-top:15px; display:flex; justify-content:flex-end; gap:8px; }
+.sheet-actions .btn-ghost{ padding:8px 16px; }
+.btn-danger{ border-color:rgba(255,107,71,.5); color:var(--coral-hi); }
+.btn-danger svg{ color:var(--coral-hi); }
+
+/* 토스트 */
+#toast{
+  position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translate(-50%, 14px);
+  opacity:0; pointer-events:none; z-index:130; padding:10px 16px; border-radius:999px;
+  background:rgba(9,25,40,.96); border:1px solid var(--gold-line); color:var(--cream);
+  font-size:13px; font-weight:600; white-space:nowrap; max-width:calc(100vw - 28px); overflow:hidden; text-overflow:ellipsis;
+  box-shadow:0 14px 34px -10px #000; transition:opacity .18s, transform .18s;
+}
+#toast.show{ opacity:1; transform:translate(-50%, 0); }
+
+/* 흔들림 */
+@keyframes shake-hit{
+  10%,90%{ transform:translate(-1px, 0); }
+  20%,80%{ transform:translate(2px, 1px); }
+  30%,50%,70%{ transform:translate(-3px, -1px); }
+  40%,60%{ transform:translate(3px, 1px); }
+}
+@keyframes shake-sink{
+  10%,90%{ transform:translate(-2px, 1px); }
+  20%,80%{ transform:translate(4px, -2px); }
+  30%,50%,70%{ transform:translate(-6px, 2px); }
+  40%,60%{ transform:translate(6px, -2px); }
+}
+#app.shake-hit{ animation:shake-hit .38s linear; }
+#app.shake-sink{ animation:shake-sink .6s linear; }
+
+@media (prefers-reduced-motion: reduce){
+  .board-sweep, .turn-dot, .screen, .draft-outline, .btn-confirm:not(:disabled), .ship--snap svg{ animation:none !important; }
+  #app.shake-hit, #app.shake-sink{ animation:none !important; }
+}
+</style>
+</head>
+<body>
+<div class="sea-bg" aria-hidden="true"></div>
+
+<div id="app" class="app">
+  <header class="topbar">
+    <button class="brand" id="btnBrand" type="button" aria-label="Touché-coulé — 처음으로">
+      <span class="brand-mark" id="brandMark" aria-hidden="true"></span>
+      <span class="brand-text">
+        <span class="brand-fr">Touché-coulé</span>
+        <span class="brand-kr">뚜셰-쿨레 · 해전 게임</span>
+      </span>
+    </button>
+    <div class="top-actions">
+      <button class="iconbtn" id="btnRules" type="button" aria-label="놀이 방법 보기">?</button>
+      <button class="iconbtn" id="btnSound" type="button" aria-label="효과음 끄기" aria-pressed="true"></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ═══ 홈 ═══ -->
+    <section class="screen" id="scr-home" aria-label="시작 화면">
+      <div class="hero">
+        <div class="hero-emblem" id="heroEmblem" aria-hidden="true"></div>
+        <h1 class="hero-title">
+          <span class="hero-fr">Touché&nbsp;·&nbsp;coulé</span>
+          <span class="hero-kr">뚜셰-쿨레 · 해전 게임</span>
+        </h1>
+        <p class="hero-tag">보이지 않는 적 함대를 찾아 <b>Touché&nbsp;!</b> 그리고 <b>Coulé&nbsp;!</b></p>
+      </div>
+
+      <div class="modes" role="group" aria-label="게임 모드">
+        <button class="mode-card" data-mode="ai" type="button">
+          <span class="mode-ico" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="16" cy="16" r="11.2"/>
+              <circle cx="16" cy="16" r="6.2" opacity=".45"/>
+              <path d="M16 16 L24.3 7.7" stroke-width="2"/>
+              <circle cx="19.4" cy="12.6" r="1.7" fill="currentColor" stroke="none"/>
+              <circle cx="11.2" cy="19.8" r="1.2" fill="currentColor" stroke="none" opacity=".6"/>
+            </svg>
+          </span>
+          <span class="mode-body">
+            <span class="mode-title">1인 대전 <em>contre l'IA</em></span>
+            <span class="mode-desc">똑똑한 AI와 내 속도로 한 판</span>
+          </span>
+          <span class="mode-go" aria-hidden="true">›</span>
+        </button>
+
+        <button class="mode-card" data-mode="2p" type="button">
+          <span class="mode-ico" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10.5" cy="10.5" r="3.3"/>
+              <path d="M4.4 23.2c.5-3.6 3-5.6 6.1-5.6s5.6 2 6.1 5.6"/>
+              <circle cx="21.6" cy="12.2" r="3"/>
+              <path d="M17.4 23.2c.4-3 2.5-4.9 4.9-4.9 2.2 0 4 1.5 4.8 4.2"/>
+              <path d="M14.2 7.4 L17.6 5.2" opacity=".7"/>
+              <path d="M18.4 17.2 L21.6 16.4 V13.8" stroke-width="1.4" opacity=".75"/>
+            </svg>
+          </span>
+          <span class="mode-body">
+            <span class="mode-title">같은 폰 2인 대전 <em>à deux</em></span>
+            <span class="mode-desc">한 폰 번갈아 — 가림막이 지켜 줍니다</span>
+          </span>
+          <span class="mode-go" aria-hidden="true">›</span>
+        </button>
+      </div>
+
+      <div class="stats-card" id="statsCard" aria-live="polite"></div>
+      <p class="fineprint">프랑스 해전 놀이 · 턴이 바뀔 때마다 화면 가림막이 뜹니다<br>기록은 이 기기에만 저장돼요</p>
+    </section>
+
+    <!-- ═══ 배치 ═══ -->
+    <section class="screen" id="scr-setup" hidden aria-label="함대 배치">
+      <div class="scr-head">
+        <div>
+          <h2 class="scr-title" id="setupTitle">함대 배치 <em>Déploiement</em></h2>
+          <p class="scr-sub" id="setupSub"></p>
+        </div>
+        <span class="tag" id="setupTag">P1</span>
+      </div>
+
+      <div class="setup-layout">
+        <div class="board-col">
+          <div class="board-wrap">
+            <div class="axis axis-top" id="setupAxisTop" aria-hidden="true"></div>
+            <div class="axis axis-left" id="setupAxisLeft" aria-hidden="true"></div>
+            <div class="board board--setup" id="setupBoard"></div>
+          </div>
+          <p class="board-hint" id="setupHint"></p>
+        </div>
+
+        <aside class="setup-side">
+          <div class="palette" id="palette" role="listbox" aria-label="함선 목록"></div>
+          <div class="ctrl-row">
+            <button class="btn-confirm" id="btnConfirm" type="button" disabled aria-label="배치 확정">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l4.8 4.8L19.5 6.6"/></svg>
+              <span>배치 확정</span><em>Confirmer</em>
+            </button>
+            <button class="btn-ghost" id="btnRotate" type="button" aria-label="회전">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
+              회전
+            </button>
+            <button class="btn-ghost" id="btnAuto" type="button" aria-label="자동 배치">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l3 10h4l3-10h3"/><path d="M17 4l3 3-3 3"/><path d="M17 14l3 3-3 3"/></svg>
+              자동 배치
+            </button>
+            <button class="btn-ghost" id="btnClear" type="button" aria-label="초기화">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l.8 12.5h9.4L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>
+              초기화
+            </button>
+          </div>
+          <div class="rules-box" id="setupRules"></div>
+          <button class="btn-primary" id="btnSetupDone" type="button" disabled>출항 준비 완료 <em>Larguez les amarres</em></button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ═══ 전투 ═══ -->
+    <section class="screen" id="scr-battle" hidden aria-label="전투">
+      <div class="battle-top">
+        <div class="turn-pill" id="turnPill"><span class="turn-dot" aria-hidden="true"></span><span id="turnText">내 차례</span></div>
+        <div class="battle-meta" id="battleMeta"></div>
+      </div>
+
+      <div class="battle-layout">
+        <div class="board-col">
+          <div class="fleet-strip" id="enemyFleet" aria-label="적 함대 현황"></div>
+          <div class="board-stage">
+            <div class="board-wrap">
+              <div class="axis axis-top" id="enemyAxisTop" aria-hidden="true"></div>
+              <div class="axis axis-left" id="enemyAxisLeft" aria-hidden="true"></div>
+              <div class="board board--enemy" id="enemyBoard"></div>
+            </div>
+            <div class="callout" id="callout" aria-live="polite"></div>
+          </div>
+          <div class="battle-foot"><span class="lastcall" id="lastCall"></span></div>
+        </div>
+
+        <aside class="battle-side">
+          <div class="own-card" id="ownCard">
+            <div class="card-head"><span class="card-title" id="ownTitle">내 해역</span><span class="card-sub" id="ownSub">Mon navire</span></div>
+            <div class="board-wrap">
+              <div class="board board--own board--mini" id="ownBoard"></div>
+            </div>
+            <div class="own-fleet" id="ownFleet"></div>
+          </div>
+          <div class="log-card" id="logCard">
+            <div class="card-head"><span class="card-title">포격 기록</span><span class="card-sub">Journal de bord</span></div>
+            <ol class="log-list" id="shotLog"></ol>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ═══ 가림막 (2인 대전) ═══ -->
+<div class="overlay curtain" id="curtain" hidden role="dialog" aria-modal="true" aria-labelledby="curtainTitle">
+  <div class="curtain-card">
+    <div class="curtain-emblem" id="curtainEmblem" aria-hidden="true"></div>
+    <p class="curtain-kicker" id="curtainKicker"></p>
+    <h2 class="curtain-title" id="curtainTitle"></h2>
+    <p class="curtain-sub" id="curtainSub"></p>
+    <button class="btn-primary" id="curtainBtn" type="button"></button>
+  </div>
+</div>
+
+<!-- ═══ 결과 ═══ -->
+<div class="overlay over" id="over" hidden role="dialog" aria-modal="true" aria-labelledby="overFr">
+  <div class="over-card" id="overCard">
+    <div class="over-emblem" id="overEmblem" aria-hidden="true"></div>
+    <p class="over-fr" id="overFr">Victoire !</p>
+    <h2 class="over-kr" id="overKr">승리 !</h2>
+    <p class="over-sub" id="overSub"></p>
+    <div class="over-stats" id="overStats"></div>
+    <p class="over-record" id="overRecord"></p>
+    <div class="over-actions">
+      <button class="btn-primary" id="btnAgain" type="button">한 판 더</button>
+      <button class="btn-ghost" id="btnToHome" type="button">홈으로</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 놀이 방법 ═══ -->
+<div class="overlay sheet" id="sheetRules" hidden role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="sheet-card">
+    <h2 id="rulesTitle">놀이 방법 <em>Comment jouer</em></h2>
+    <p class="sheet-lead">10×10 바다에 숨은 상대 함선 다섯 척을 먼저 모두 찾아 격침하면 이깁니다. 좌표는 가로 A–J, 세로 1–10.</p>
+    <div class="calls" aria-label="외침">
+      <div class="call-item c-miss"><b>Plouf !</b><span>빗나감</span></div>
+      <div class="call-item c-hit"><b>Touché !</b><span>명중</span></div>
+      <div class="call-item c-sunk"><b>Coulé !</b><span>침몰 · 공개</span></div>
+      <div class="call-item c-win"><b>Victoire !</b><span>승리</span></div>
+    </div>
+    <ul class="howto">
+      <li><b>함대</b> — 항공모함 5칸 · 전함 4칸 · 순양함 3칸 · 잠수함 3칸 · 구축함 2칸</li>
+      <li><b>배치</b> — 함선 카드를 탭한 뒤 바다를 탭하면 반투명 미리보기가 놓입니다. 다른 칸을 탭해 옮기고 <b>회전</b>으로 방향을 잡은 뒤 <b>배치 확정</b>(또는 같은 칸을 한 번 더 탭)으로 확정하세요. 놓인 배를 탭하면 회전, <b>자동 배치</b>도 있어요.</li>
+      <li><b>포격</b> — 상대 해역의 빈 칸을 탭합니다. <b>명중 시 연속 공격</b>이 켜져 있으면 맞힌 사람이 한 번 더 쏩니다.</li>
+      <li><b>2인 대전</b> — 차례가 바뀔 때마다 가림막이 떠서 서로의 함대를 볼 수 없어요.</li>
+      <li><b>AI</b> — <em>똑똑(Malin)</em>은 체커보드로 찾다가 명중하면 방향을 잠그고 추적합니다.</li>
+    </ul>
+    <div class="sheet-actions">
+      <button class="btn-ghost" id="btnRulesClose" type="button">알겠어요</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 홈으로 확인 ═══ -->
+<div class="overlay sheet" id="sheetConfirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="sheet-card">
+    <h2 id="confirmTitle">홈으로 돌아갈까요?</h2>
+    <p class="sheet-lead">진행 중인 판은 사라지고, 기록에는 남지 않아요.</p>
+    <div class="sheet-actions">
+      <button class="btn-ghost" id="btnStay" type="button">계속하기</button>
+      <button class="btn-ghost btn-danger" id="btnLeave" type="button">나가기</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ════════════════════════════════════════════════════════════════════════
+   1. CORE — 규칙 엔진 (순수 · 직렬화 가능한 상태)
+   Phase 2(온라인 2P, app.py 방 코드)에서 그대로 재사용하도록 UI와 분리.
+   상태 모양: { boards:[{ships:[{id,fr,kr,len,r,c,dir,hits[],sunk}], shots:{cellIdx:{by,result,shipId}}}],
+               turn, mode, keepOnHit }
+   ════════════════════════════════════════════════════════════════════════ */
+var SIZE = 10;
+var FLEET = [
+  { id:'carrier',    fr:'Porte-avions', kr:'항공모함', len:5 },
+  { id:'battleship', fr:'Cuirassé',     kr:'전함',     len:4 },
+  { id:'cruiser',    fr:'Croiseur',     kr:'순양함',   len:3 },
+  { id:'submarine',  fr:'Sous-marin',   kr:'잠수함',   len:3 },
+  { id:'destroyer',  fr:'Torpilleur',   kr:'구축함',   len:2 }
+];
+var FLEET_BY_ID = {};
+FLEET.forEach(function(f){ FLEET_BY_ID[f.id] = f; });
+
+function key(r,c){ return r * SIZE + c; }
+function inB(r,c){ return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+function coordName(r,c){ return String.fromCharCode(65 + c) + (r + 1); }
+function shipCellsOf(r,c,len,dir){
+  var out = [];
+  for (var i = 0; i < len; i++) out.push(dir === 'h' ? [r, c + i] : [r + i, c]);
+  return out;
+}
+function newBoard(){ return { ships: [], shots: {} }; }
+
+var TC = {};
+TC.SIZE = SIZE;
+TC.FLEET = FLEET;
+TC.FLEET_BY_ID = FLEET_BY_ID;
+TC.newBoard = newBoard;
+TC.key = key;
+TC.coordName = coordName;
+TC.shipCellsOf = shipCellsOf;
+
+TC.canPlace = function(board, id, r, c, dir, ignoreId, gap){
+  var f = FLEET_BY_ID[id];
+  var cells = shipCellsOf(r, c, f.len, dir);
+  var i;
+  for (i = 0; i < cells.length; i++) if (!inB(cells[i][0], cells[i][1])) return false;
+  var occ = {};
+  var pad = gap ? 1 : 0;
+  for (i = 0; i < board.ships.length; i++){
+    var s = board.ships[i];
+    if (s.id === ignoreId) continue;
+    var sc = shipCellsOf(s.r, s.c, s.len, s.dir);
+    for (var j = 0; j < sc.length; j++){
+      for (var dr = -pad; dr <= pad; dr++) for (var dc = -pad; dc <= pad; dc++){
+        var rr = sc[j][0] + dr, cc = sc[j][1] + dc;
+        if (inB(rr, cc)) occ[key(rr, cc)] = 1;
+      }
+    }
+  }
+  for (i = 0; i < cells.length; i++) if (occ[key(cells[i][0], cells[i][1])]) return false;
+  return true;
+};
+
+TC.placeShip = function(board, id, r, c, dir){
+  TC.liftShip(board, id);
+  var f = FLEET_BY_ID[id];
+  board.ships.push({
+    id: id, fr: f.fr, kr: f.kr, len: f.len, r: r, c: c, dir: dir,
+    hits: new Array(f.len).fill(false), sunk: false
+  });
+};
+
+TC.liftShip = function(board, id){
+  for (var i = 0; i < board.ships.length; i++){
+    if (board.ships[i].id === id){ board.ships.splice(i, 1); return true; }
+  }
+  return false;
+};
+
+TC.rotateShip = function(board, id){
+  var s = null;
+  for (var i = 0; i < board.ships.length; i++) if (board.ships[i].id === id) s = board.ships[i];
+  if (!s) return false;
+  var nd = s.dir === 'h' ? 'v' : 'h';
+  var len = s.len;
+  var cands = [];
+  // 1) 같은 기준 칸에서 경계 안으로 밀어 넣기
+  cands.push([
+    Math.min(s.r, SIZE - (nd === 'v' ? len : 1)),
+    Math.min(s.c, SIZE - (nd === 'h' ? len : 1))
+  ]);
+  // 2) 함선 한가운데 칸을 기준으로 다시 놓기
+  var oc = shipCellsOf(s.r, s.c, len, s.dir);
+  var mid = oc[Math.floor(len / 2)];
+  var shift = Math.floor((len - 1) / 2);
+  cands.push([
+    Math.min(Math.max(mid[0] - (nd === 'v' ? shift : 0), 0), SIZE - (nd === 'v' ? len : 1)),
+    Math.min(Math.max(mid[1] - (nd === 'h' ? shift : 0), 0), SIZE - (nd === 'h' ? len : 1))
+  ]);
+  for (var k = 0; k < cands.length; k++){
+    var rr = cands[k][0], cc = cands[k][1];
+    if (TC.canPlace(board, id, rr, cc, nd, id, false)){
+      s.dir = nd; s.r = rr; s.c = cc; return true;
+    }
+  }
+  return false;
+};
+
+TC.autoPlace = function(board, gapPref){
+  for (var pass = 0; pass < 2; pass++){
+    var gap = (pass === 0 && gapPref !== false);
+    for (var attempt = 0; attempt < 90; attempt++){
+      var ships = [];
+      var ok = true;
+      for (var fi = 0; fi < FLEET.length; fi++){
+        var f = FLEET[fi];
+        var placed = false;
+        for (var t = 0; t < 140; t++){
+          var dir = Math.random() < 0.5 ? 'h' : 'v';
+          var r = Math.floor(Math.random() * SIZE), c = Math.floor(Math.random() * SIZE);
+          if (TC.canPlace({ ships: ships }, f.id, r, c, dir, null, gap)){
+            ships.push({ id: f.id, fr: f.fr, kr: f.kr, len: f.len, r: r, c: c, dir: dir,
+                         hits: new Array(f.len).fill(false), sunk: false });
+            placed = true; break;
+          }
+        }
+        if (!placed){ ok = false; break; }
+      }
+      if (ok){ board.ships = ships; return true; }
+    }
+  }
+  return false;
+};
+
+TC.shipAt = function(board, r, c){
+  for (var i = 0; i < board.ships.length; i++){
+    var s = board.ships[i];
+    var cells = shipCellsOf(s.r, s.c, s.len, s.dir);
+    for (var j = 0; j < cells.length; j++){
+      if (cells[j][0] === r && cells[j][1] === c) return { ship: s, index: j };
+    }
+  }
+  return null;
+};
+
+TC.allSunk = function(board){
+  if (!board.ships.length) return false;
+  for (var i = 0; i < board.ships.length; i++) if (!board.ships[i].sunk) return false;
+  return true;
+};
+
+/* 한 발. state를 제자리에서 바꾸고 결과를 돌려준다. 이미 쏜 칸이면 null. */
+TC.fire = function(state, shooter, r, c){
+  var target = 1 - shooter;
+  var b = state.boards[target];
+  if (!inB(r, c)) return null;
+  var k = key(r, c);
+  if (b.shots[k]) return null;
+  var result = 'miss', ship = null, sunkCells = null, sunk = false;
+  var hit = TC.shipAt(b, r, c);
+  if (hit){
+    ship = hit.ship;
+    ship.hits[hit.index] = true;
+    var all = true;
+    for (var i = 0; i < ship.hits.length; i++) if (!ship.hits[i]) all = false;
+    if (all && !ship.sunk){
+      ship.sunk = true; sunk = true; result = 'sunk';
+      sunkCells = shipCellsOf(ship.r, ship.c, ship.len, ship.dir);
+    } else {
+      result = all ? 'sunk' : 'hit';
+    }
+  }
+  b.shots[k] = { by: shooter, result: result, shipId: ship ? ship.id : null };
+  var gameOver = TC.allSunk(b);
+  return {
+    r: r, c: c, k: k, coord: coordName(r, c), result: result,
+    shipId: ship ? ship.id : null, shipFr: ship ? ship.fr : null, shipKr: ship ? ship.kr : null,
+    sunk: sunk, shipCells: sunkCells, gameOver: gameOver, winner: gameOver ? shooter : null
+  };
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+   2. AI — Hunter / Target
+   · 사냥(Hunter): 체커보드(짝수 칸)만 골라 쏜다. 길이 2 이상인 배는 반드시 한 칸은 걸린다.
+   · 추적(Target): 명중 셀이 생기면 네 이웃 → 두 칸이 나란히면 축을 잠그고 양 끝을 쏜다.
+   · 격침되면 그 배의 명중 셀을 지우고 남은 추적 후보를 다시 계산.
+   ════════════════════════════════════════════════════════════════════════ */
+TC.aiCreate = function(){ return { hits: [], targets: [] }; };
+
+TC.aiTargets = function(hits, shots){
+  var map = {};
+  function shotAt(r, c){ return !!(shots && shots[key(r, c)]); }
+  function push(r, c, score){
+    if (!inB(r, c) || shotAt(r, c)) return;
+    var k = key(r, c);
+    if (!map[k] || map[k].score < score) map[k] = { r: r, c: c, score: score };
+  }
+  var aligned = {};
+  for (var i = 0; i < hits.length; i++){
+    for (var j = 0; j < hits.length; j++){
+      if (i === j) continue;
+      var ar = hits[i][0], ac = hits[i][1], br = hits[j][0], bc = hits[j][1];
+      if (ar === br && ac !== bc){
+        aligned[i] = 1; aligned[j] = 1;
+        var dh = bc > ac ? 1 : -1;
+        push(br, bc + dh, 4); push(ar, ac - dh, 4);
+        var lo = Math.min(ac, bc), hi = Math.max(ac, bc);
+        var gapScore = (hi - lo - 1) === 1 ? 4.5 : 2;
+        for (var cc = lo + 1; cc < hi; cc++) push(ar, cc, gapScore);
+      } else if (ac === bc && ar !== br){
+        aligned[i] = 1; aligned[j] = 1;
+        var dv = br > ar ? 1 : -1;
+        push(br + dv, bc, 4); push(ar - dv, ac, 4);
+        var loR = Math.min(ar, br), hiR = Math.max(ar, br);
+        var gapScore2 = (hiR - loR - 1) === 1 ? 4.5 : 2;
+        for (var rr = loR + 1; rr < hiR; rr++) push(rr, ac, gapScore2);
+      }
+    }
+  }
+  for (var n = 0; n < hits.length; n++){
+    if (aligned[n]) continue;
+    var r0 = hits[n][0], c0 = hits[n][1];
+    push(r0 - 1, c0, 3); push(r0 + 1, c0, 3); push(r0, c0 - 1, 3); push(r0, c0 + 1, 3);
+  }
+  var out = [];
+  for (var k in map) if (Object.prototype.hasOwnProperty.call(map, k)) out.push(map[k]);
+  out.sort(function(a, b){ return b.score - a.score; });
+  return out;
+};
+
+TC.aiLearn = function(ai, res, targetBoard){
+  if (res.result === 'miss') return;
+  if (res.result === 'hit'){
+    ai.hits.push([res.r, res.c]);
+  } else if (res.result === 'sunk'){
+    var gone = {};
+    (res.shipCells || []).forEach(function(cell){ gone[key(cell[0], cell[1])] = 1; });
+    ai.hits = ai.hits.filter(function(h){ return !gone[key(h[0], h[1])]; });
+  }
+  ai.targets = TC.aiTargets(ai.hits, targetBoard.shots);
+};
+
+TC.aiChoose = function(ai, board, difficulty){
+  var free = [];
+  for (var r = 0; r < SIZE; r++) for (var c = 0; c < SIZE; c++){
+    if (!board.shots[key(r, c)]) free.push([r, c]);
+  }
+  if (!free.length) return null;
+  if (difficulty === 'smart'){
+    for (var i = 0; i < ai.targets.length; i++){
+      var t = ai.targets[i];
+      if (!board.shots[key(t.r, t.c)]) return [t.r, t.c];
+    }
+    var pool = [];
+    for (var j = 0; j < free.length; j++) if (((free[j][0] + free[j][1]) & 1) === 0) pool.push(free[j]);
+    if (!pool.length) pool = free;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  return free[Math.floor(Math.random() * free.length)];
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+   3. 저장(localStorage) · 효과음(Web Audio 합성)
+   ════════════════════════════════════════════════════════════════════════ */
+var $ = function(sel, root){ return (root || document).querySelector(sel); };
+var $$ = function(sel, root){ return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+function lsGet(k){ try { return window.localStorage.getItem(k); } catch (e){ return null; } }
+function lsSet(k, v){ try { window.localStorage.setItem(k, String(v)); } catch (e){} }
+function readInt(k){ var v = parseInt(lsGet(k), 10); return (isFinite(v) && v > 0) ? v : 0; }
+function delay(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+var Sfx = (function(){
+  var ctx = null, master = null, muted = false;
+  function ac(){
+    if (muted) return null;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      if (!ctx){
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.85;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended'){
+        var p = ctx.resume();
+        if (p && p.catch) p.catch(function(){});
+      }
+      return ctx;
+    } catch (e){ return null; }
+  }
+  function tone(c, type, f0, f1, at, dur, peak){
+    try {
+      var o = c.createOscillator(), g = c.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(Math.max(1, f0), at);
+      if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), at + dur);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + Math.min(0.02, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g); g.connect(master);
+      o.start(at); o.stop(at + dur + 0.03);
+    } catch (e){}
+  }
+  function noise(c, at, dur, peak, type, f0, f1, q){
+    try {
+      var len = Math.max(1, Math.floor(c.sampleRate * dur));
+      var buf = c.createBuffer(1, len, c.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      var src = c.createBufferSource(); src.buffer = buf;
+      var flt = c.createBiquadFilter();
+      flt.type = type || 'lowpass';
+      flt.frequency.setValueAtTime(Math.max(20, f0), at);
+      if (f1 && f1 !== f0) flt.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+      flt.Q.value = q || 0.8;
+      var g = c.createGain();
+      g.gain.setValueAtTime(peak, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(flt); flt.connect(g); g.connect(master);
+      src.start(at); src.stop(at + dur + 0.02);
+    } catch (e){}
+  }
+  return {
+    setMuted: function(m){ muted = !!m; },
+    ui: function(){ var c = ac(); if (!c) return; var t = c.currentTime; tone(c, 'sine', 880, 640, t, 0.05, 0.05); },
+    pick: function(){ var c = ac(); if (!c) return; var t = c.currentTime; tone(c, 'triangle', 520, 780, t, 0.07, 0.06); },
+    place: function(){ var c = ac(); if (!c) return; var t = c.currentTime; tone(c, 'triangle', 270, 170, t, 0.09, 0.13); noise(c, t, 0.05, 0.05, 'highpass', 1800, 1300, 1); },
+    confirm: function(){ var c = ac(); if (!c) return; var t = c.currentTime; tone(c, 'triangle', 340, 250, t, 0.085, 0.125); tone(c, 'square', 1280, 960, t, 0.03, 0.035); noise(c, t, 0.045, 0.05, 'highpass', 1900, 1400, 1); },
+    rotate: function(){ var c = ac(); if (!c) return; var t = c.currentTime; noise(c, t, 0.13, 0.05, 'bandpass', 800, 1700, 1.6); },
+    bad: function(){ var c = ac(); if (!c) return; var t = c.currentTime; tone(c, 'square', 190, 120, t, 0.14, 0.045); },
+    miss: function(){
+      var c = ac(); if (!c) return; var t = c.currentTime;
+      tone(c, 'sine', 640, 195, t, 0.24, 0.2);
+      tone(c, 'sine', 1350, 720, t, 0.06, 0.035);
+      noise(c, t, 0.3, 0.09, 'lowpass', 1500, 260, 0.8);
+    },
+    hit: function(){
+      var c = ac(); if (!c) return; var t = c.currentTime;
+      noise(c, t, 0.24, 0.28, 'lowpass', 2300, 190, 0.7);
+      tone(c, 'sine', 145, 42, t, 0.34, 0.38);
+      tone(c, 'triangle', 620, 180, t, 0.1, 0.09);
+      tone(c, 'square', 1050, 700, t, 0.025, 0.035);
+    },
+    sunk: function(){
+      var c = ac(); if (!c) return; var t = c.currentTime;
+      noise(c, t, 0.55, 0.24, 'lowpass', 900, 80, 0.8);
+      tone(c, 'sawtooth', 65, 51, t + 0.04, 1.15, 0.075);
+      tone(c, 'triangle', 98, 58, t + 0.04, 1.1, 0.2);
+      tone(c, 'sine', 196, 68, t, 0.5, 0.22);
+      tone(c, 'sine', 49, 36, t + 0.1, 1.3, 0.3);
+    },
+    win: function(){
+      var c = ac(); if (!c) return; var t = c.currentTime;
+      var notes = [392, 523.25, 659.25, 783.99, 1046.5];
+      for (var i = 0; i < notes.length; i++){
+        tone(c, 'triangle', notes[i], notes[i], t + i * 0.11, 0.42, 0.11);
+        tone(c, 'sine', notes[i] * 2, notes[i] * 2, t + i * 0.11, 0.3, 0.035);
+      }
+      tone(c, 'triangle', 523.25, 523.25, t + 0.62, 0.95, 0.07);
+      tone(c, 'triangle', 659.25, 659.25, t + 0.62, 0.95, 0.06);
+      tone(c, 'triangle', 783.99, 783.99, t + 0.62, 0.95, 0.06);
+    },
+    lose: function(){
+      var c = ac(); if (!c) return; var t = c.currentTime;
+      var notes = [392, 329.63, 261.63, 196];
+      for (var i = 0; i < notes.length; i++) tone(c, 'sine', notes[i], notes[i], t + i * 0.17, 0.42, 0.11);
+      tone(c, 'triangle', 98, 98, t + 0.56, 1.0, 0.08);
+    }
+  };
+})();
+
+/* ════════════════════════════════════════════════════════════════════════
+   4. APP STATE
+   ════════════════════════════════════════════════════════════════════════ */
+var G = {
+  epoch: 0,
+  screen: 'home',                 // home | setup | battle
+  mode: null,                     // 'ai' | '2p'
+  difficulty: lsGet('tc.pref.difficulty') === 'easy' ? 'easy' : 'smart',
+  keepOnHit: true,
+  boards: [newBoard(), newBoard()],
+  setupPlayer: 0,
+  selectedShip: null,
+  orient: 'h',
+  hover: null,
+  draft: null,                    // 배치 미리보기 { id, r, c, dir, ok } — 확정 전까지 board.ships에 들어가지 않는다
+  snapId: null,                   // 방금 확정한 함선 (스냅 애니메이션 1회)
+  lastPlacedId: null,
+  turn: 0,
+  busy: false,
+  over: null,
+  curtain: null,
+  modal: null,                    // null | 'rules' | 'confirm'
+  ai: TC.aiCreate(),
+  log: [],
+  lastCall: null,
+  lastRes: null,
+  shots: [0, 0],
+  hits: [0, 0],
+  soundOn: lsGet('tc.pref.sound') !== 'off',
+  stats: {
+    wins: readInt('tc.stats.wins'),
+    losses: readInt('tc.stats.losses'),
+    streak: readInt('tc.stats.streak'),
+    best: readInt('tc.stats.bestStreak'),
+    games2p: readInt('tc.stats.games2p')
+  }
+};
+
+var CALLS = {
+  miss: { fr: 'Plouf !', kr: '빗나감' },
+  hit:  { fr: 'Touché !', kr: '명중!' },
+  sunk: { fr: 'Coulé !', kr: '침몰!' }
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+   5. ART — 함선 · 나침반 · 아이콘 (전부 인라인 SVG)
+   ════════════════════════════════════════════════════════════════════════ */
+var SHIP_ART = {
+  carrier: '<path class="hull" d="M1.3 1.05 H43.2 Q48.7 1.05 49.2 5 Q48.7 8.95 43.2 8.95 H1.3 Z"/>' +
+           '<path class="line dash" d="M7 5 H45.5"/>' +
+           '<path class="line thin" d="M6.6 7.15 L36.5 2.85"/>' +
+           '<rect class="detail" x="27.5" y="6.35" width="7.6" height="2.1" rx="0.55"/>' +
+           '<circle class="hi" cx="29.4" cy="7.4" r="0.42"/><circle class="hi" cx="32.4" cy="7.4" r="0.42"/>' +
+           '<rect class="line thin" x="39.4" y="3.35" width="4.3" height="3.3" rx="0.5"/>' +
+           '<path class="line thin" d="M2.2 2.3 V7.7 M5.2 2.3 V7.7"/>',
+  battleship: '<path class="hull" d="M1.4 1.5 H26.5 C31 1.5 36 2.55 39.5 5 C36 7.45 31 8.5 26.5 8.5 H1.4 Z"/>' +
+           '<rect class="detail" x="6.2" y="2.9" width="5.4" height="4.2" rx="1.25"/>' +
+           '<path class="line" d="M11.6 4.15 H17.2 M11.6 5.85 H17.2"/>' +
+           '<rect class="detail" x="17.6" y="3.35" width="4.4" height="3.3" rx="0.8"/>' +
+           '<circle class="hi" cx="19.8" cy="5" r="0.55"/>' +
+           '<rect class="detail" x="22.8" y="2.75" width="5.6" height="4.5" rx="1.25"/>' +
+           '<path class="line" d="M28.4 4.05 H33.4 M28.4 5.95 H33.4"/>' +
+           '<path class="line thin" d="M3.2 2.25 V7.75"/>',
+  cruiser: '<path class="hull" d="M1.3 1.9 H20 C24.3 1.9 27.4 3.05 29.6 5 C27.4 6.95 24.3 8.1 20 8.1 H1.3 Z"/>' +
+           '<rect class="detail" x="4.6" y="3.3" width="4.2" height="3.4" rx="1.1"/>' +
+           '<path class="line" d="M8.8 4.3 H13.6 M8.8 5.7 H13.6"/>' +
+           '<rect class="detail" x="11.2" y="3.5" width="4" height="3" rx="0.8"/>' +
+           '<circle class="hi" cx="13.2" cy="5" r="0.5"/>' +
+           '<rect class="detail" x="16.4" y="3.15" width="4.4" height="3.7" rx="1.1"/>' +
+           '<path class="line" d="M20.8 4.25 H26 M20.8 5.75 H26"/>' +
+           '<path class="line thin" d="M2.4 2.65 V7.35"/>',
+  submarine: '<path class="hull" d="M3 5 C3 2.9 6 2.25 9.6 2.25 H19.5 C24.6 2.6 28 4 29.6 5 C28 6 24.6 7.4 19.5 7.75 H9.6 C6 7.75 3 7.1 3 5 Z"/>' +
+           '<rect class="detail" x="11.4" y="3.15" width="6.4" height="3.7" rx="1.7"/>' +
+           '<path class="line" d="M14.6 3.15 V1.85"/>' +
+           '<circle class="hi" cx="14.6" cy="5" r="0.5"/>' +
+           '<path class="line thin" d="M4.4 5 H1.6 M3.8 2.5 L5.8 4.2 M3.8 7.5 L5.8 5.8"/>' +
+           '<path class="line dash" d="M7.2 5 H11 M18.2 5 H27.6"/>' +
+           '<circle class="detail" cx="27.6" cy="5" r="0.42"/>',
+  destroyer: '<path class="hull" d="M0.9 2.45 H11.4 C15.5 2.45 18.3 3.45 19.5 5 C18.3 6.55 15.5 7.55 11.4 7.55 H0.9 Z"/>' +
+           '<rect class="detail" x="4.9" y="3.3" width="3.9" height="3.4" rx="0.9"/>' +
+           '<path class="line" d="M9.6 4.05 H14.8 M9.6 5.95 H14.8"/>' +
+           '<circle class="hi" cx="6.85" cy="5" r="0.5"/>' +
+           '<circle class="detail" cx="16.9" cy="5" r="0.5"/>' +
+           '<path class="line thin" d="M2 3.2 V6.8"/>'
+};
+
+function shipSVG(id){
+  var f = FLEET_BY_ID[id];
+  return '<svg class="svgship" viewBox="0 0 ' + (f.len * 10) + ' 10" aria-hidden="true" focusable="false">' + SHIP_ART[id] + '</svg>';
+}
+
+var BURST_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<path d="M12 1.4 L14.5 8.1 L21.6 6.7 L16.6 12.1 L20.9 18.6 L13.6 16.7 L12 23.6 L10.4 16.7 L3.1 18.6 L7.4 12.1 L2.4 6.7 L9.5 8.1 Z" fill="#ff6b47" stroke="#ffd2a8" stroke-width=".9" stroke-linejoin="round"/>' +
+  '<circle cx="12" cy="11.6" r="2.9" fill="#fff0cf"/></svg>';
+
+var RADAR_MARKUP = '<div class="board-radar" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">' +
+  '<g fill="none" stroke="rgba(240,228,203,.11)" stroke-width=".35">' +
+  '<circle cx="50" cy="50" r="14"/><circle cx="50" cy="50" r="28"/><circle cx="50" cy="50" r="42"/>' +
+  '<path d="M50 0 V100 M0 50 H100" stroke-dasharray="1.5 2.6"/>' +
+  '<path d="M50 50 L86 14 M50 50 L14 14 M50 50 L86 86 M50 50 L14 86" stroke="rgba(240,228,203,.06)"/>' +
+  '</g></svg></div>';
+
+var COMPASS_SVG = (function(){
+  var ne = 'M60 60 L73.1 46.9 L81.2 38.8 L69.5 50.5 Z';
+  var neShade = 'M60 60 L73.1 46.9 L81.2 38.8 Z';
+  return '<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">' +
+    '<circle cx="60" cy="60" r="57" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/>' +
+    '<circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>' +
+    '<circle cx="60" cy="60" r="45.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="0.5 4.57" stroke-linecap="round" opacity=".55"/>' +
+    '<g fill="currentColor">' +
+      '<path d="M60 9 L66.4 53.6 L60 60 L53.6 53.6 Z"/><path d="M60 9 L53.6 53.6 L60 60 Z" opacity=".5"/>' +
+      '<path d="M111 60 L66.4 66.4 L60 60 L66.4 53.6 Z"/><path d="M111 60 L66.4 53.6 L60 60 Z" opacity=".5"/>' +
+      '<path d="M60 111 L53.6 66.4 L60 60 L66.4 66.4 Z"/><path d="M60 111 L66.4 66.4 L60 60 Z" opacity=".5"/>' +
+      '<path d="M9 60 L53.6 53.6 L60 60 L53.6 66.4 Z"/><path d="M9 60 L53.6 66.4 L60 60 Z" opacity=".5"/>' +
+      '<path class="ne" d="' + ne + '"/><path class="ne-shade" d="' + neShade + '" opacity=".45"/>' +
+      '<path class="ne" d="' + ne + '" transform="rotate(90 60 60)"/><path class="ne-shade" d="' + neShade + '" transform="rotate(90 60 60)" opacity=".45"/>' +
+      '<path class="ne" d="' + ne + '" transform="rotate(180 60 60)"/><path class="ne-shade" d="' + neShade + '" transform="rotate(180 60 60)" opacity=".45"/>' +
+      '<path class="ne" d="' + ne + '" transform="rotate(270 60 60)"/><path class="ne-shade" d="' + neShade + '" transform="rotate(270 60 60)" opacity=".45"/>' +
+    '</g>' +
+    '<circle cx="60" cy="60" r="4.6" fill="currentColor"/>' +
+    '<circle cx="60" cy="60" r="1.7" fill="#0b1f33"/>' +
+  '</svg>';
+})();
+
+var ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.6 7.6 0 0 1 0 11"/></svg>';
+var ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
+
+/* ════════════════════════════════════════════════════════════════════════
+   6. RENDER
+   ════════════════════════════════════════════════════════════════════════ */
+function fillAxes(topEl, leftEl){
+  var t = '', l = '', i;
+  for (i = 0; i < SIZE; i++) t += '<span>' + String.fromCharCode(65 + i) + '</span>';
+  for (i = 0; i < SIZE; i++) l += '<span>' + (i + 1) + '</span>';
+  topEl.innerHTML = t;
+  leftEl.innerHTML = l;
+}
+
+function markerHTML(shot){
+  if (!shot) return '';
+  if (shot.result === 'miss') return '<span class="mk mk-miss"></span>';
+  return '<span class="mk mk-hit">' + BURST_SVG + '</span>';
+}
+
+function shipLayerHTML(s, extra){
+  var style = 'left:' + (s.c * 10) + '%;top:' + (s.r * 10) + '%;width:' + (s.len * 10) + '%;height:10%;--len:' + s.len;
+  return '<div class="ship ' + (extra || '') + (s.dir === 'v' ? ' vert' : '') + '" data-ship="' + s.id + '" style="' + style + '">' + shipSVG(s.id) + '</div>';
+}
+
+/* opts: { variant:'setup'|'enemy'|'own', interactive, showShips, revealSunk, radar, ghost, pickId } */
+function buildBoard(el, boardIdx, opts){
+  var board = G.boards[boardIdx];
+  var sunkCells = {};
+  var i, r, c;
+  for (i = 0; i < board.ships.length; i++){
+    var sh = board.ships[i];
+    if (!sh.sunk) continue;
+    var cs = shipCellsOf(sh.r, sh.c, sh.len, sh.dir);
+    for (var q = 0; q < cs.length; q++) sunkCells[key(cs[q][0], cs[q][1])] = 1;
+  }
+
+  var html = '<div class="board-grid" aria-hidden="true"></div>';
+  if (opts.radar) html += RADAR_MARKUP + '<div class="board-sweep" aria-hidden="true"></div>';
+
+  html += '<div class="ships-layer" aria-hidden="true">';
+  for (i = 0; i < board.ships.length; i++){
+    var s = board.ships[i];
+    var show = opts.showShips || (opts.revealSunk && s.sunk);
+    if (!show) continue;
+    var cls = opts.showShips ? 'ship--own' : 'ship--sunk';
+    if (opts.showShips && s.sunk) cls += ' ship--own-sunk';
+    if (opts.revealSunk && s.sunk) cls += ' ship--reveal';
+    if (opts.pickId && opts.pickId === s.id) cls += ' ship--pick';
+    if (opts.snapId && opts.snapId === s.id) cls += ' ship--snap';
+    html += shipLayerHTML(s, cls);
+  }
+  html += '</div>';
+  if (opts.ghost) html += '<div class="ghost-layer" aria-hidden="true"></div><div class="draft-layer" aria-hidden="true"></div>';
+
+  html += '<div class="cells" role="group">';
+  for (r = 0; r < SIZE; r++){
+    for (c = 0; c < SIZE; c++){
+      var k = key(r, c), shot = board.shots[k];
+      var hit = TC.shipAt(board, r, c);
+      var cellCls = 'cell', label = coordName(r, c);
+      if (opts.variant === 'setup'){
+        if (hit) cellCls += ' has-ship';
+        cellCls += opts.interactive ? ' is-setup' : ' is-static';
+        if (hit) label += ' 아군 함선';
+      } else if (opts.variant === 'enemy'){
+        if (shot){
+          cellCls += ' is-shot';
+          if (shot.result === 'miss'){ cellCls += ' is-miss'; label += ' 빗나감'; }
+          else if (shot.result === 'sunk' || sunkCells[k]){ cellCls += ' is-hit is-sunk'; label += ' 침몰'; }
+          else { cellCls += ' is-hit'; label += ' 명중'; }
+        } else {
+          cellCls += opts.interactive ? ' is-target' : ' is-static';
+          label += ' 빈 바다';
+        }
+      } else {
+        if (hit) cellCls += ' has-ship' + (hit.ship.sunk ? ' is-sunk' : '');
+        if (shot){
+          cellCls += ' is-shot';
+          if (shot.result === 'miss'){ cellCls += ' is-miss'; label += ' 빗나감'; }
+          else { cellCls += ' is-hit'; label += ' 명중'; }
+        }
+        if (hit) label += ' 아군 함선';
+      }
+      var disabled = !opts.interactive;
+      html += '<button type="button" class="' + cellCls + '" data-r="' + r + '" data-c="' + c + '" style="left:' + (c * 10) + '%;top:' + (r * 10) + '%"' +
+        (disabled ? ' tabindex="-1" disabled' : '') + ' aria-label="' + label + '">' + markerHTML(shot) + '</button>';
+    }
+  }
+  html += '</div><div class="fx-layer" aria-hidden="true"></div>';
+  el.innerHTML = html;
+  el.classList.toggle('board--static', !opts.interactive);
+}
+
+function renderSoundBtn(){
+  var b = $('#btnSound');
+  b.setAttribute('aria-pressed', G.soundOn ? 'true' : 'false');
+  b.setAttribute('aria-label', G.soundOn ? '효과음 끄기' : '효과음 켜기');
+  b.innerHTML = G.soundOn ? ICON_SOUND_ON : ICON_SOUND_OFF;
+  b.classList.toggle('is-off', !G.soundOn);
+}
+
+function renderHome(){
+  var s = G.stats;
+  var card = $('#statsCard');
+  if (s.wins + s.losses === 0 && s.games2p === 0){
+    card.innerHTML = '<div class="stat-empty"><b>아직 첫 출항 전</b><span>AI와 겨뤄 본 기록이 없어요. 첫 승을 노려 보세요.</span></div>';
+    return;
+  }
+  card.innerHTML =
+    '<div class="stat"><span>AI 승리</span><b>' + s.wins + '</b></div>' +
+    '<div class="stat"><span>AI 패배</span><b>' + s.losses + '</b></div>' +
+    '<div class="stat"><span>최다 연승</span><b>' + s.best + '</b></div>' +
+    '<div class="stat"><span>2인 대전</span><b>' + s.games2p + '<small>판</small></b></div>';
+}
+
+function renderPalette(){
+  var board = G.boards[G.setupPlayer];
+  var el = $('#palette');
+  var h = '';
+  for (var i = 0; i < FLEET.length; i++){
+    var f = FLEET[i];
+    var placed = false;
+    for (var j = 0; j < board.ships.length; j++) if (board.ships[j].id === f.id) placed = true;
+    var sel = G.selectedShip === f.id;
+    var drafting = !!(G.draft && G.draft.id === f.id);
+    var plen = f.len + '칸';
+    if (sel) plen = drafting ? '미리보기' : '놓는 중';
+    else if (placed) plen = '✓ 놓임';
+    h += '<button type="button" class="pchip' + (placed ? ' is-placed' : '') + (sel ? ' is-selected' : '') + (drafting ? ' is-draft' : '') + '" data-ship="' + f.id + '" role="option" aria-selected="' + (sel ? 'true' : 'false') + '">' +
+      '<span class="ptop"><span class="pk">' + f.kr + '</span><span class="plen">' + plen + '</span></span>' +
+      '<span class="psil">' + shipSVG(f.id) + '</span>' +
+      '<span class="pf">' + f.fr + '</span>' +
+      '</button>';
+  }
+  el.innerHTML = h;
+  // 고른 함선 카드가 가로 스크롤 밖에 있으면 보이게 끌어온다 (다음 배 자동 선택 포함)
+  var selEl = el.querySelector('.pchip.is-selected');
+  if (selEl && el.scrollWidth > el.clientWidth + 1){
+    var pr = el.getBoundingClientRect(), cr = selEl.getBoundingClientRect();
+    if (cr.left < pr.left || cr.right > pr.right){
+      el.scrollLeft += (cr.left - pr.left) - (pr.width - cr.width) / 2;
+    }
+  }
+}
+
+function renderSetupRules(){
+  var el = $('#setupRules');
+  var h = '';
+  if (G.mode === 'ai'){
+    h += '<div class="opt-row"><span class="opt-label">AI 난이도<small>똑똑 = 체커보드 탐색 + 명중 셀 추적</small></span>' +
+      '<div class="seg" role="radiogroup" aria-label="AI 난이도">' +
+      '<button type="button" class="seg-btn" role="radio" aria-checked="' + (G.difficulty === 'easy' ? 'true' : 'false') + '" data-diff="easy">쉬움</button>' +
+      '<button type="button" class="seg-btn" role="radio" aria-checked="' + (G.difficulty === 'smart' ? 'true' : 'false') + '" data-diff="smart">똑똑</button>' +
+      '</div></div>';
+  }
+  h += '<div class="opt-row"><span class="opt-label">명중 시 연속 공격<small>' +
+    (G.mode === 'ai' ? 'Touché → 한 번 더. AI도 똑같이 적용돼요.' : 'Touché → 한 번 더 쏩니다.') + '</small></span>' +
+    '<button type="button" class="switch" id="swKeep" role="switch" aria-checked="' + (G.keepOnHit ? 'true' : 'false') + '" aria-label="명중 시 연속 공격"><span class="knob"></span></button></div>';
+  if (G.mode === '2p'){
+    h += '<p class="rules-note">P1부터 번갈아 공격해요. 턴이 바뀔 때마다 가림막이 떠서 서로의 함대를 지켜 줍니다.</p>';
+  } else {
+    h += '<p class="rules-note">AI가 먼저 함대를 숨겨 둡니다. 다섯 척을 모두 격침하면 승리!</p>';
+  }
+  el.innerHTML = h;
+}
+
+function setupHintText(){
+  var board = G.boards[G.setupPlayer];
+  if (G.draft){
+    var df = FLEET_BY_ID[G.draft.id];
+    var pos = coordName(G.draft.r, G.draft.c) + (G.draft.dir === 'h' ? ' 가로' : ' 세로');
+    if (G.draft.ok) return df.kr + ' ' + pos + ' 미리보기 — 배치 확정을 누르거나 함선을 한 번 더 탭하세요';
+    return '여기엔 겹쳐요 — 다른 칸을 탭하거나 회전하세요';
+  }
+  if (G.selectedShip){
+    var f = FLEET_BY_ID[G.selectedShip];
+    return f.kr + ' (' + f.len + '칸 · ' + (G.orient === 'h' ? '가로' : '세로') + ') — 놓을 칸을 탭해 미리보기';
+  }
+  if (board.ships.length === FLEET.length) return '다섯 척 모두 배치 완료 — 출항 준비 완료를 누르세요';
+  return '함선 카드를 탭해 고르세요 · 놓인 배를 탭하면 회전합니다';
+}
+
+var CONFIRM_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l4.8 4.8L19.5 6.6"/></svg>';
+
+function renderConfirmBtn(){
+  var b = $('#btnConfirm');
+  if (!b) return;
+  var d = G.draft;
+  var ok = !!(d && d.ok);
+  b.disabled = !ok;
+  b.classList.toggle('is-ready', ok);
+  b.classList.toggle('is-bad', !!(d && !d.ok));
+  if (!d){
+    b.innerHTML = CONFIRM_ICON + '<span>배치 확정</span><em>Confirmer</em>';
+    b.setAttribute('aria-label', '배치 확정');
+    return;
+  }
+  var f = FLEET_BY_ID[d.id];
+  var pos = coordName(d.r, d.c) + (d.dir === 'h' ? ' 가로' : ' 세로');
+  if (d.ok){
+    b.innerHTML = CONFIRM_ICON + '<span>배치 확정 · ' + f.kr + ' ' + pos + '</span>';
+    b.setAttribute('aria-label', '배치 확정 — ' + f.kr + ' ' + pos);
+  } else {
+    b.innerHTML = CONFIRM_ICON + '<span>배치 확정 · 자리 겹침</span>';
+    b.setAttribute('aria-label', '배치 확정 불가 — 자리가 겹칩니다. 다른 칸을 탭하세요');
+  }
+}
+
+function renderSetup(){
+  var p = G.setupPlayer, board = G.boards[p];
+  var isAi = G.mode === 'ai';
+  var tagEl = $('#setupTag');
+  if (isAi){
+    tagEl.hidden = p !== 0;
+    tagEl.textContent = 'P1 · 플레이어';
+  } else {
+    tagEl.hidden = false;
+    tagEl.textContent = p === 0 ? 'P1' : 'P2';
+  }
+  $('#setupTitle').innerHTML = '함대 배치 <em>Déploiement</em>';
+  $('#setupSub').textContent = isAi
+    ? (G.difficulty === 'smart' ? '상대: AI 똑똑(Malin)' : '상대: AI 쉬움(Facile)')
+    : (p === 0 ? 'P1의 차례 — P2가 보지 않게 배치하세요.' : 'P2의 차례 — P1은 화면을 보지 마세요.');
+
+  buildBoard($('#setupBoard'), p, {
+    variant: 'setup', interactive: true, showShips: true, ghost: true, pickId: G.selectedShip, snapId: G.snapId
+  });
+  renderPalette();
+  renderConfirmBtn();
+  renderSetupRules();
+  $('#btnClear').disabled = board.ships.length === 0 && !G.draft;
+  $('#btnSetupDone').disabled = board.ships.length !== FLEET.length;
+  $('#setupHint').textContent = setupHintText();
+  updateGhost();
+}
+
+function ghostAnchor(r, c){
+  if (!G.selectedShip) return null;
+  var len = FLEET_BY_ID[G.selectedShip].len;
+  var rr = r, cc = c;
+  if (G.orient === 'h') cc = Math.min(cc, SIZE - len); else rr = Math.min(rr, SIZE - len);
+  var ok = TC.canPlace(G.boards[G.setupPlayer], G.selectedShip, rr, cc, G.orient, G.selectedShip, false);
+  return { r: rr, c: cc, ok: ok };
+}
+
+/* ── 배치 미리보기(draft) ── */
+function draftAnchorFor(id, r, c, dir){
+  var len = FLEET_BY_ID[id].len;
+  var rr = r, cc = c;
+  if (dir === 'h') cc = Math.min(cc, SIZE - len); else rr = Math.min(rr, SIZE - len);
+  return { r: rr, c: cc };
+}
+
+function setDraftAt(r, c){
+  var id = G.selectedShip;
+  if (!id) return null;
+  var a = draftAnchorFor(id, r, c, G.orient);
+  var ok = TC.canPlace(G.boards[G.setupPlayer], id, a.r, a.c, G.orient, null, false);
+  G.snapId = null;
+  G.draft = { id: id, r: a.r, c: a.c, dir: G.orient, ok: ok };
+  return G.draft;
+}
+
+function draftCovers(d, r, c){
+  if (!d) return false;
+  var cs = shipCellsOf(d.r, d.c, FLEET_BY_ID[d.id].len, d.dir);
+  for (var i = 0; i < cs.length; i++) if (cs[i][0] === r && cs[i][1] === c) return true;
+  return false;
+}
+
+function nextUnplacedShip(afterId){
+  var board = G.boards[G.setupPlayer];
+  function isPlaced(id){
+    for (var j = 0; j < board.ships.length; j++) if (board.ships[j].id === id) return true;
+    return false;
+  }
+  var start = 0;
+  for (var i = 0; i < FLEET.length; i++) if (FLEET[i].id === afterId) start = i + 1;
+  for (var k = 0; k < FLEET.length; k++){
+    var f = FLEET[(start + k) % FLEET.length];
+    if (!isPlaced(f.id)) return f.id;
+  }
+  return null;
+}
+
+function rotateDraft(){
+  var d = G.draft;
+  if (!d) return false;
+  var board = G.boards[G.setupPlayer];
+  var len = FLEET_BY_ID[d.id].len;
+  var nd = d.dir === 'h' ? 'v' : 'h';
+  var cands = [];
+  // 1) 같은 기준 칸에서 경계 안으로 밀어 넣기
+  cands.push([
+    Math.min(d.r, SIZE - (nd === 'v' ? len : 1)),
+    Math.min(d.c, SIZE - (nd === 'h' ? len : 1))
+  ]);
+  // 2) 함선 한가운데 칸을 기준으로 다시 놓기
+  var oc = shipCellsOf(d.r, d.c, len, d.dir);
+  var mid = oc[Math.floor(len / 2)];
+  var shift = Math.floor((len - 1) / 2);
+  cands.push([
+    Math.min(Math.max(mid[0] - (nd === 'v' ? shift : 0), 0), SIZE - (nd === 'v' ? len : 1)),
+    Math.min(Math.max(mid[1] - (nd === 'h' ? shift : 0), 0), SIZE - (nd === 'h' ? len : 1))
+  ]);
+  var ok = false;
+  for (var k = 0; k < cands.length; k++){
+    if (TC.canPlace(board, d.id, cands[k][0], cands[k][1], nd, null, false)){
+      d.r = cands[k][0]; d.c = cands[k][1]; d.dir = nd; d.ok = true; ok = true; break;
+    }
+  }
+  if (!ok){
+    // 자리가 겹쳐도 돌아간 모양은 빨간 미리보기로 보여 준다
+    d.r = cands[0][0]; d.c = cands[0][1]; d.dir = nd; d.ok = false;
+  }
+  G.orient = nd;
+  return ok;
+}
+
+function updateGhost(){
+  var root = $('#setupBoard');
+  if (!root) return;
+  var layer = root.querySelector('.ghost-layer');
+  var dlayer = root.querySelector('.draft-layer');
+  if (!layer || !dlayer) return;
+  var marked = $$('.cell.ghost-ok, .cell.ghost-bad, .cell.draft-ok, .cell.draft-bad', root);
+  for (var m = 0; m < marked.length; m++) marked[m].classList.remove('ghost-ok', 'ghost-bad', 'draft-ok', 'draft-bad');
+  layer.innerHTML = '';
+  dlayer.innerHTML = '';
+  var d = G.draft;
+  if (d){
+    var df = FLEET_BY_ID[d.id];
+    var ow = (d.dir === 'h' ? df.len : 1) * 10, oh = (d.dir === 'v' ? df.len : 1) * 10;
+    dlayer.innerHTML =
+      '<div class="draft-outline' + (d.ok ? '' : ' is-bad') + '" style="left:' + (d.c * 10) + '%;top:' + (d.r * 10) + '%;width:' + ow + '%;height:' + oh + '%;"></div>' +
+      shipLayerHTML({ id: d.id, len: df.len, r: d.r, c: d.c, dir: d.dir }, 'ship--draft' + (d.ok ? '' : ' is-bad'));
+    var dcs = shipCellsOf(d.r, d.c, df.len, d.dir);
+    for (var j = 0; j < dcs.length; j++){
+      if (!inB(dcs[j][0], dcs[j][1])) continue;
+      var dcel = root.querySelector('.cell[data-r="' + dcs[j][0] + '"][data-c="' + dcs[j][1] + '"]');
+      if (dcel){
+        dcel.classList.add(d.ok ? 'draft-ok' : 'draft-bad');
+        dcel.setAttribute('aria-label', coordName(dcs[j][0], dcs[j][1]) + ' · ' + df.kr + ' 미리보기' + (d.ok ? ' (다시 탭하면 확정)' : ' (겹침)'));
+      }
+    }
+    return;
+  }
+  if (!G.selectedShip || !G.hover) return;
+  var a = ghostAnchor(G.hover.r, G.hover.c);
+  if (!a) return;
+  var f = FLEET_BY_ID[G.selectedShip];
+  layer.innerHTML = shipLayerHTML({ id: f.id, len: f.len, r: a.r, c: a.c, dir: G.orient },
+    'ship--ghost' + (a.ok ? '' : ' is-bad'));
+  var cells = shipCellsOf(a.r, a.c, f.len, G.orient);
+  for (var i = 0; i < cells.length; i++){
+    if (!inB(cells[i][0], cells[i][1])) continue;
+    var el = root.querySelector('.cell[data-r="' + cells[i][0] + '"][data-c="' + cells[i][1] + '"]');
+    if (el) el.classList.add(a.ok ? 'ghost-ok' : 'ghost-bad');
+  }
+}
+
+function shooterName(i){
+  if (G.mode === 'ai') return i === 0 ? '나' : 'AI';
+  return i === 0 ? 'P1' : 'P2';
+}
+
+function renderBattle(){
+  var isAi = G.mode === 'ai';
+  var viewer = isAi ? 0 : G.turn;
+  var enemyIdx = 1 - viewer, ownIdx = viewer;
+  var enemyBoard = G.boards[enemyIdx], ownBoard = G.boards[ownIdx];
+  var canFire = !G.busy && !G.over && (isAi ? G.turn === 0 : true);
+  var enemySunk = 0, i;
+  for (i = 0; i < enemyBoard.ships.length; i++) if (enemyBoard.ships[i].sunk) enemySunk++;
+
+  buildBoard($('#enemyBoard'), enemyIdx, { variant: 'enemy', interactive: canFire, revealSunk: true, radar: true });
+  buildBoard($('#ownBoard'), ownIdx, { variant: 'own', interactive: false, showShips: true });
+
+  var pill = $('#turnPill');
+  pill.classList.remove('is-ai', 'is-busy');
+  var text;
+  if (G.over) text = '전투 종료';
+  else if (isAi && G.turn === 1){ text = 'AI 조준 중…'; pill.classList.add('is-ai', 'is-busy'); }
+  else if (G.busy){ text = '포격 확인 중…'; pill.classList.add('is-busy'); }
+  else if (isAi) text = '내 차례 — 적 해역 포격';
+  else text = (viewer === 0 ? 'P1' : 'P2') + '의 차례 — 상대 해역 포격';
+  $('#turnText').textContent = text;
+  $('#battleMeta').innerHTML = '적 함선 <b>' + (FLEET.length - enemySunk) + '</b>척 남음';
+
+  var strip = '';
+  for (i = 0; i < FLEET.length; i++){
+    var f = FLEET[i];
+    var ship = null;
+    for (var j = 0; j < enemyBoard.ships.length; j++) if (enemyBoard.ships[j].id === f.id) ship = enemyBoard.ships[j];
+    var sunk = !!(ship && ship.sunk);
+    strip += '<div class="fchip' + (sunk ? ' is-sunk' : '') + '" title="' + f.kr + ' · ' + f.fr + ' (' + f.len + '칸)">' +
+      '<span class="fsil">' + shipSVG(f.id) + '</span>' +
+      '<span class="fname">' + f.kr + '</span>' +
+      (sunk ? '<span class="fcall">Coulé !</span>' : '<span class="flen">' + f.len + '칸</span>') +
+      '</div>';
+  }
+  $('#enemyFleet').innerHTML = strip;
+
+  $('#ownTitle').textContent = isAi ? '내 해역' : ((viewer === 0 ? 'P1' : 'P2') + '의 해역');
+  var ownSunk = 0;
+  for (i = 0; i < ownBoard.ships.length; i++) if (ownBoard.ships[i].sunk) ownSunk++;
+  var incoming = 0;
+  for (var kk in ownBoard.shots) if (Object.prototype.hasOwnProperty.call(ownBoard.shots, kk)) incoming++;
+  $('#ownFleet').innerHTML = '남은 함선 <b>' + (FLEET.length - ownSunk) + '</b>/5 <span class="dotsep">·</span> 받은 포격 <b>' + incoming + '</b>';
+
+  var lc = $('#lastCall');
+  if (G.lastCall){
+    lc.textContent = G.lastCall.text;
+    lc.className = 'lastcall tone-' + G.lastCall.tone;
+  } else {
+    lc.textContent = '아직 포격이 없어요 — 첫 포를 쏴 보세요';
+    lc.className = 'lastcall';
+  }
+
+  var logEl = $('#shotLog');
+  if (!G.log.length){
+    logEl.innerHTML = '<li class="log-empty">포격 기록이 여기에 쌓입니다</li>';
+  } else {
+    var lh = '';
+    var maxLog = window.innerWidth < 600 ? 5 : 8;
+    for (i = 0; i < G.log.length && i < maxLog; i++){
+      var it = G.log[i];
+      lh += '<li class="log-item tone-' + it.result + '"><span class="log-who">' + it.name + '</span>' +
+        '<span class="log-coord">' + it.coord + '</span><span class="log-res">' + it.fr + '</span></li>';
+    }
+    logEl.innerHTML = lh;
+  }
+}
+
+function renderCurtain(){
+  var c = $('#curtain');
+  if (!G.curtain){ c.hidden = true; return; }
+  $('#curtainKicker').textContent = G.curtain.kicker || '';
+  $('#curtainTitle').textContent = G.curtain.title;
+  $('#curtainSub').textContent = G.curtain.sub;
+  $('#curtainBtn').textContent = G.curtain.btn;
+  c.hidden = false;
+}
+
+function renderOver(){
+  var ov = $('#over');
+  if (!G.over || G.screen !== 'battle'){ ov.hidden = true; return; }
+  var w = G.over.winner, isAi = G.mode === 'ai';
+  $('#overCard').classList.toggle('over--lose', isAi && w === 1);
+  var fr = (isAi && w === 1) ? 'Défaite' : 'Victoire !';
+  var kr;
+  if (isAi) kr = w === 0 ? '승리!' : '패배…';
+  else kr = (w === 0 ? 'P1' : 'P2') + ' 승리!';
+  var sub;
+  if (isAi && w === 0) sub = '적 함대를 모두 바다 밑으로 가라앉혔습니다.';
+  else if (isAi) sub = '내 함대가 모두 침몰했어요. 다음 판에 갚아 주자!';
+  else sub = '상대 함대를 모두 격침했습니다.';
+  $('#overFr').textContent = fr;
+  $('#overKr').textContent = kr;
+  $('#overSub').textContent = sub;
+  var sh = isAi ? G.shots[0] : G.shots[w];
+  var ht = isAi ? G.hits[0] : G.hits[w];
+  var acc = sh ? Math.round(ht / sh * 100) : 0;
+  $('#overStats').innerHTML =
+    '<div class="over-stat"><b>' + sh + '</b><span>포격 수</span></div>' +
+    '<div class="over-stat"><b>' + ht + '</b><span>명중 수</span></div>' +
+    '<div class="over-stat"><b>' + acc + '<small>%</small></b><span>명중률</span></div>';
+  var st = G.stats;
+  var rec = isAi ? ('AI 전적 · ' + st.wins + '승 ' + st.losses + '패') : ('2인 대전 누적 ' + st.games2p + '판');
+  if (!isAi && st.games2p > 0) rec = '2인 대전 누적 ' + st.games2p + '판';
+  $('#overRecord').textContent = rec;
+  ov.hidden = false;
+}
+
+function renderModal(){
+  $('#sheetRules').hidden = G.modal !== 'rules';
+  $('#sheetConfirm').hidden = G.modal !== 'confirm';
+}
+
+function renderAll(){
+  $('#scr-home').hidden = G.screen !== 'home';
+  $('#scr-setup').hidden = G.screen !== 'setup';
+  $('#scr-battle').hidden = G.screen !== 'battle';
+  renderSoundBtn();
+  if (G.screen === 'home') renderHome();
+  if (G.screen === 'setup') renderSetup();
+  if (G.screen === 'battle') renderBattle();
+  renderCurtain();
+  renderOver();
+  renderModal();
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   7. FLOW — 배치 · 포격 · AI · 가림막 · 결과
+   ════════════════════════════════════════════════════════════════════════ */
+var toastTimer = 0;
+function toast(msg){
+  var el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1900);
+}
+
+function flashBad(r, c){
+  var el = $('#setupBoard .cell[data-r="' + r + '"][data-c="' + c + '"]');
+  if (!el) return;
+  el.classList.remove('fx-bad');
+  void el.offsetWidth;
+  el.classList.add('fx-bad');
+  setTimeout(function(){ el.classList.remove('fx-bad'); }, 450);
+}
+
+function startMode(mode){
+  G.epoch++;
+  G.mode = mode;
+  G.screen = 'setup';
+  G.setupPlayer = 0;
+  G.boards = [newBoard(), newBoard()];
+  G.selectedShip = null; G.orient = 'h'; G.hover = null; G.lastPlacedId = null;
+  G.draft = null; G.snapId = null;
+  G.turn = 0; G.busy = false; G.over = null; G.curtain = null; G.modal = null;
+  G.ai = TC.aiCreate();
+  G.log = []; G.lastCall = null; G.lastRes = null;
+  G.shots = [0, 0]; G.hits = [0, 0];
+  Sfx.ui();
+  renderAll();
+  window.scrollTo(0, 0);
+}
+
+function onSetupCell(r, c){
+  var board = G.boards[G.setupPlayer];
+  // 1) 미리보기가 있으면: 함선을 한 번 더 탭하면 확정, 다른 칸을 탭하면 이동
+  if (G.draft){
+    if (draftCovers(G.draft, r, c)){
+      if (G.draft.ok) confirmDraft();
+      else { Sfx.bad(); toast('여기엔 겹쳐요 — 다른 칸을 탭하거나 회전하세요'); flashBad(r, c); }
+      return;
+    }
+    var moved = setDraftAt(r, c);
+    if (moved && moved.ok) Sfx.pick(); else Sfx.bad();
+    renderSetup();
+    return;
+  }
+  // 2) 함선 카드를 고른 상태: 바로 놓지 않고 반투명 미리보기를 놓는다
+  if (G.selectedShip){
+    var nd = setDraftAt(r, c);
+    if (nd && nd.ok) Sfx.pick(); else Sfx.bad();
+    renderSetup();
+    return;
+  }
+  // 3) 고른 배 없음: 놓인 배를 탭하면 회전
+  var hit = TC.shipAt(board, r, c);
+  if (hit){
+    if (TC.rotateShip(board, hit.ship.id)){
+      G.lastPlacedId = hit.ship.id;
+      Sfx.rotate();
+      renderSetup();
+    } else {
+      Sfx.bad(); toast('회전할 공간이 없어요'); flashBad(r, c);
+    }
+  }
+}
+
+function confirmDraft(){
+  if (G.screen !== 'setup') return false;
+  var board = G.boards[G.setupPlayer];
+  var d = G.draft;
+  if (!d) return false;
+  if (!d.ok || !TC.canPlace(board, d.id, d.r, d.c, d.dir, null, false)){
+    Sfx.bad();
+    renderSetup();
+    return false;
+  }
+  var placedId = d.id;
+  TC.placeShip(board, placedId, d.r, d.c, d.dir);
+  G.lastPlacedId = placedId;
+  G.snapId = placedId;
+  G.draft = null;
+  G.hover = null;
+  var next = nextUnplacedShip(placedId);
+  G.selectedShip = next;
+  if (next) G.orient = d.dir;
+  Sfx.confirm();
+  renderSetup();
+  setTimeout(function(){ if (G.snapId === placedId) G.snapId = null; }, 380);
+  return true;
+}
+
+function onPaletteClick(id){
+  var board = G.boards[G.setupPlayer];
+  G.draft = null;                 // 다른 배를 고르거나 카드를 다시 누르면 미확정 미리보기는 버린다
+  if (G.selectedShip === id){
+    G.selectedShip = null; G.hover = null; Sfx.ui(); renderSetup(); return;
+  }
+  var existing = null;
+  for (var i = 0; i < board.ships.length; i++) if (board.ships[i].id === id) existing = board.ships[i];
+  if (existing){
+    G.orient = existing.dir;
+    TC.liftShip(board, id);
+  }
+  G.selectedShip = id; G.hover = null;
+  Sfx.pick();
+  renderSetup();
+}
+
+function onRotate(){
+  if (G.screen !== 'setup') return;
+  var board = G.boards[G.setupPlayer];
+  if (G.draft){
+    if (rotateDraft()) Sfx.rotate();
+    else { Sfx.bad(); toast('여기엔 돌려도 겹쳐요 — 다른 칸을 탭하세요'); }
+    renderSetup();
+    return;
+  }
+  if (G.selectedShip){
+    G.orient = G.orient === 'h' ? 'v' : 'h';
+    Sfx.rotate(); renderSetup(); return;
+  }
+  if (G.lastPlacedId){
+    for (var i = 0; i < board.ships.length; i++){
+      if (board.ships[i].id === G.lastPlacedId){
+        if (TC.rotateShip(board, G.lastPlacedId)){ Sfx.rotate(); renderSetup(); }
+        else { Sfx.bad(); toast('회전할 공간이 없어요'); }
+        return;
+      }
+    }
+  }
+  G.orient = G.orient === 'h' ? 'v' : 'h';
+  Sfx.rotate();
+  toast((G.orient === 'h' ? '가로' : '세로') + ' 방향으로 놓을게요');
+  renderSetup();
+}
+
+function onAuto(){
+  if (G.screen !== 'setup') return;
+  TC.autoPlace(G.boards[G.setupPlayer]);
+  G.selectedShip = null; G.hover = null; G.lastPlacedId = null; G.draft = null; G.snapId = null;
+  Sfx.place();
+  renderSetup();
+}
+
+function onClear(){
+  if (G.screen !== 'setup') return;
+  G.boards[G.setupPlayer].ships = [];
+  G.selectedShip = null; G.hover = null; G.lastPlacedId = null; G.draft = null; G.snapId = null;
+  Sfx.ui();
+  renderSetup();
+}
+
+function confirmSetup(){
+  if (G.screen !== 'setup') return;
+  var board = G.boards[G.setupPlayer];
+  if (board.ships.length !== FLEET.length) return;
+  Sfx.ui();
+  if (G.mode === '2p' && G.setupPlayer === 0){
+    G.curtain = {
+      kicker: 'ÉCRAN DE CONFIDENTIALITÉ',
+      title: 'P2에게 폰을 넘겨 주세요',
+      sub: 'P1의 함대 배치가 끝났어요. P2가 화면을 본 뒤 준비를 시작하세요.',
+      btn: 'P2 · 함대 배치 시작',
+      action: 'p2-setup'
+    };
+    renderCurtain();
+    return;
+  }
+  if (G.mode === '2p' && G.setupPlayer === 1){
+    G.curtain = {
+      kicker: 'ÉCRAN DE CONFIDENTIALITÉ',
+      title: 'P1부터 공격합니다',
+      sub: '두 함대가 모두 준비됐어요. P2가 폰을 P1에게 넘겨 주세요.',
+      btn: '전투 시작 !',
+      action: 'begin-battle'
+    };
+    renderCurtain();
+    return;
+  }
+  beginBattle();
+}
+
+function beginBattle(){
+  G.curtain = null; G.modal = null;
+  if (G.mode === 'ai' && G.boards[1].ships.length === 0) TC.autoPlace(G.boards[1]);
+  G.screen = 'battle';
+  G.turn = 0; G.busy = false; G.over = null;
+  G.lastCall = null; G.lastRes = null; G.log = [];
+  G.shots = [0, 0]; G.hits = [0, 0];
+  G.ai = TC.aiCreate();
+  renderAll();
+  window.scrollTo(0, 0);
+  setTimeout(function(){ if (G.screen === 'battle' && !G.over) showIntroCallout(); }, 140);
+}
+
+function onCurtainBtn(){
+  var cu = G.curtain;
+  if (!cu) return;
+  Sfx.ui();
+  if (cu.action === 'p2-setup'){
+    G.curtain = null;
+    G.setupPlayer = 1;
+    G.selectedShip = null; G.orient = 'h'; G.hover = null; G.lastPlacedId = null;
+    G.draft = null; G.snapId = null;
+    G.screen = 'setup';
+    renderAll();
+    window.scrollTo(0, 0);
+  } else if (cu.action === 'begin-battle'){
+    G.curtain = null;
+    beginBattle();
+  } else if (cu.action === 'to-battle'){
+    G.curtain = null;
+    G.screen = 'battle';
+    G.busy = false;
+    renderAll();
+    var v = G.turn;
+    setTimeout(function(){ if (G.screen === 'battle' && !G.over && !G.curtain) showTurnCallout(v); }, 120);
+  }
+}
+
+function openTurnCurtain(next){
+  var nextName = next === 0 ? 'P1' : 'P2';
+  G.curtain = {
+    kicker: 'ÉCRAN DE CONFIDENTIALITÉ',
+    title: '다음 차례 · ' + nextName,
+    sub: '화면을 ' + nextName + '에게 넘겨 주세요. ' + nextName + ' 차례가 준비되면 아래 버튼을 누르세요.',
+    btn: nextName + ' — 공격 시작',
+    action: 'to-battle'
+  };
+  renderCurtain();
+  Sfx.ui();
+}
+
+/* ── 연출 ── */
+function shake(kind){
+  var app = $('#app');
+  app.classList.remove('shake-hit', 'shake-sink');
+  void app.offsetWidth;
+  app.classList.add(kind === 'sink' ? 'shake-sink' : 'shake-hit');
+  setTimeout(function(){ app.classList.remove('shake-hit', 'shake-sink'); }, kind === 'sink' ? 650 : 430);
+}
+
+function sparks(x, y, n, dist){
+  var h = '';
+  for (var i = 0; i < n; i++){
+    var a = Math.round((360 / n) * i + (Math.random() * 24 - 12));
+    var d = Math.round(dist * (0.7 + Math.random() * 0.5));
+    h += '<span class="spark" style="left:' + x + '%;top:' + y + '%;--a:' + a + 'deg;--d:' + d + 'px"></span>';
+  }
+  return h;
+}
+
+function spawnFx(boardEl, r, c, result){
+  if (!boardEl) return;
+  var fx = boardEl.querySelector('.fx-layer');
+  if (!fx) return;
+  var x = (c + 0.5) * 10, y = (r + 0.5) * 10;
+  var html = '';
+  if (result === 'miss'){
+    html += '<span class="ripple" style="left:' + x + '%;top:' + y + '%"></span>';
+    html += '<span class="ripple r2" style="left:' + x + '%;top:' + y + '%"></span>';
+    html += '<span class="shot-tag tag-miss" style="left:' + x + '%;top:' + y + '%">Plouf !</span>';
+  } else if (result === 'hit'){
+    html += '<span class="burst" style="left:' + x + '%;top:' + y + '%"></span>';
+    html += sparks(x, y, 7, 26);
+    html += '<span class="shot-tag tag-hit" style="left:' + x + '%;top:' + y + '%">Touché !</span>';
+  } else {
+    html += '<span class="burst burst--sunk" style="left:' + x + '%;top:' + y + '%"></span>';
+    html += '<span class="burst burst--ring" style="left:' + x + '%;top:' + y + '%"></span>';
+    html += sparks(x, y, 12, 42);
+    html += '<span class="shot-tag tag-sunk" style="left:' + x + '%;top:' + y + '%">Coulé !</span>';
+  }
+  fx.insertAdjacentHTML('beforeend', html);
+  setTimeout(function(){ if (fx) fx.innerHTML = ''; }, 1700);
+}
+
+function showCallout(res, shooter){
+  var el = $('#callout');
+  var isAiShot = G.mode === 'ai' && shooter === 1;
+  var who = isAiShot ? 'AI의 포격' : (G.mode === 'ai' ? '내 포격' : shooterName(shooter) + '의 포격');
+  var call = CALLS[res.result];
+  var kr = res.result === 'sunk' ? ('침몰! · ' + res.shipKr + ' 격침') : call.kr;
+  el.innerHTML = '<div class="callout-inner callout--' + res.result + (isAiShot ? ' is-enemy' : '') + '">' +
+    '<div class="callout-who">' + who + ' · ' + res.coord + '</div>' +
+    '<div class="callout-fr">' + call.fr + '</div>' +
+    '<div class="callout-kr">' + kr + '</div></div>';
+}
+
+function showIntroCallout(){
+  var el = $('#callout');
+  el.innerHTML = '<div class="callout-inner callout--info">' +
+    '<div class="callout-who">' + (G.mode === 'ai' ? "1인 대전 · contre l'IA" : '2인 대전 · P1 선제 공격') + '</div>' +
+    '<div class="callout-fr">À l\'attaque !</div>' +
+    '<div class="callout-kr">' + (G.mode === 'ai' ? '적 해역을 포격하세요' : 'P1, 먼저 포격하세요') + '</div></div>';
+}
+
+function showTurnCallout(idx){
+  var el = $('#callout');
+  el.innerHTML = '<div class="callout-inner callout--info">' +
+    '<div class="callout-who">' + (idx === 0 ? 'P1' : 'P2') + '의 차례</div>' +
+    '<div class="callout-fr">À toi de jouer !</div>' +
+    '<div class="callout-kr">상대 해역을 포격하세요</div></div>';
+}
+
+function playShotSound(result){
+  if (result === 'miss') Sfx.miss();
+  else if (result === 'hit') Sfx.hit();
+  else { Sfx.sunk(); setTimeout(function(){ Sfx.hit(); }, 90); }
+}
+
+function recordStats(winner){
+  var s = G.stats;
+  if (G.mode === 'ai'){
+    if (winner === 0){
+      s.wins++; s.streak++;
+      if (s.streak > s.best) s.best = s.streak;
+      lsSet('tc.stats.wins', s.wins);
+      lsSet('tc.stats.streak', s.streak);
+      lsSet('tc.stats.bestStreak', s.best);
+    } else {
+      s.losses++; s.streak = 0;
+      lsSet('tc.stats.losses', s.losses);
+      lsSet('tc.stats.streak', 0);
+    }
+  } else {
+    s.games2p++;
+    lsSet('tc.stats.games2p', s.games2p);
+  }
+}
+
+function endGame(winner){
+  G.over = { winner: winner };
+  G.busy = false;
+  recordStats(winner);
+  renderBattle();
+  renderOver();
+  if (G.mode === 'ai' && winner === 1){
+    setTimeout(function(){ Sfx.lose(); }, 260);
+  } else {
+    setTimeout(function(){ Sfx.win(); }, 260);
+  }
+}
+
+/* 한 발 처리: 상태 갱신 → 다시 그리기 → 연출 → 대기 → 턴 넘김/종료 */
+async function resolveShot(shooter, r, c, ep){
+  var res = TC.fire(G, shooter, r, c);
+  if (!res) return;
+  res.shooter = shooter;
+  G.lastRes = res;
+  G.shots[shooter]++;
+  if (res.result !== 'miss') G.hits[shooter]++;
+  if (G.mode === 'ai' && shooter === 1) TC.aiLearn(G.ai, res, G.boards[0]);
+
+  var call = CALLS[res.result];
+  var krLine = res.result === 'sunk' ? ('침몰! · ' + res.shipKr + ' 격침') : call.kr;
+  G.log.unshift({ shooter: shooter, name: shooterName(shooter), coord: res.coord, result: res.result, fr: call.fr });
+  G.lastCall = { text: res.coord + ' · ' + call.fr + ' ' + krLine, tone: res.result };
+
+  var viewer = G.mode === 'ai' ? 0 : shooter;
+  renderBattle();
+
+  var goesToEnemyBoard = (1 - shooter) !== viewer; // AI의 포격은 내 미니 해역에 찍힌다
+  spawnFx(goesToEnemyBoard ? $('#enemyBoard') : $('#ownBoard'), r, c, res.result);
+  showCallout(res, shooter);
+  playShotSound(res.result);
+  if (res.result !== 'miss') shake(res.result === 'sunk' ? 'sink' : 'hit');
+
+  await delay(res.result === 'sunk' ? 1350 : res.result === 'hit' ? 950 : 800);
+  if (ep !== G.epoch) return;
+
+  if (res.gameOver){ endGame(res.winner); return; }
+  if (!(G.keepOnHit && res.result !== 'miss')) G.turn = 1 - shooter;
+}
+
+async function playerFire(r, c){
+  if (G.busy || G.over || G.screen !== 'battle') return;
+  if (G.mode === 'ai' && G.turn !== 0) return;
+  var shooter = G.mode === 'ai' ? 0 : G.turn;
+  if (G.boards[1 - shooter].shots[key(r, c)]) return;
+  var ep = G.epoch;
+  G.busy = true;
+  await resolveShot(shooter, r, c, ep);
+  if (ep !== G.epoch) return;
+  if (G.over){ G.busy = false; return; }
+  if (G.mode === 'ai'){
+    if (G.turn === 1) await aiTurnLoop(ep);
+    if (ep !== G.epoch) return;
+    G.busy = false;
+    if (!G.over) renderBattle();
+  } else {
+    if (G.turn !== shooter){
+      G.busy = false;
+      openTurnCurtain(G.turn);
+    } else {
+      G.busy = false;
+      renderBattle();
+    }
+  }
+}
+
+async function aiTurnLoop(ep){
+  renderBattle();
+  await delay(650);
+  if (ep !== G.epoch) return;
+  while (G.screen === 'battle' && G.turn === 1 && !G.over){
+    var pick = TC.aiChoose(G.ai, G.boards[0], G.difficulty);
+    if (!pick) break;
+    await resolveShot(1, pick[0], pick[1], ep);
+    if (ep !== G.epoch) return;
+    if (G.over) return;
+    if (!(G.keepOnHit && G.lastRes && G.lastRes.result !== 'miss')){ G.turn = 0; break; }
+    await delay(430);
+    if (ep !== G.epoch) return;
+  }
+  if (ep !== G.epoch) return;
+  renderBattle();
+}
+
+function fireFromTap(r, c){
+  if (G.screen !== 'battle' || G.busy || G.over) return;
+  if (G.mode === 'ai' && G.turn !== 0) return;
+  if (G.curtain || G.modal || !$('#over').hidden || !$('#curtain').hidden) return;
+  var shooter = G.mode === 'ai' ? 0 : G.turn;
+  if (G.boards[1 - shooter].shots[key(r, c)]) return;
+  if (G.mode === 'ai' && G.turn === 0 && G.boards[1].shots[key(r, c)]) return;
+  Sfx.ui();
+  playerFire(r, c);
+}
+
+/* ── 홈 · 모달 ── */
+function requestHome(){
+  if (G.screen === 'home') return;
+  if (G.over){ goHome(); return; }
+  var noProgress = (G.screen === 'setup' && G.boards[G.setupPlayer].ships.length === 0 && (G.mode !== '2p' || G.setupPlayer === 0));
+  if (noProgress){ goHome(); return; }
+  G.modal = 'confirm';
+  renderModal();
+}
+
+function goHome(){
+  G.epoch++;
+  G.screen = 'home'; G.mode = null; G.over = null; G.curtain = null; G.modal = null; G.busy = false;
+  G.boards = [newBoard(), newBoard()];
+  G.selectedShip = null; G.hover = null; G.turn = 0;
+  G.draft = null; G.snapId = null;
+  G.log = []; G.lastCall = null; G.lastRes = null;
+  renderAll();
+  window.scrollTo(0, 0);
+}
+
+function closeModal(){
+  G.modal = null;
+  renderModal();
+}
+
+function toggleSound(){
+  G.soundOn = !G.soundOn;
+  Sfx.setMuted(!G.soundOn);
+  lsSet('tc.pref.sound', G.soundOn ? 'on' : 'off');
+  renderSoundBtn();
+  if (G.soundOn) Sfx.ui();
+}
+
+function setDifficulty(d){
+  if (d !== 'easy' && d !== 'smart') return;
+  G.difficulty = d;
+  lsSet('tc.pref.difficulty', d);
+  Sfx.ui();
+  renderSetup();
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   8. EVENTS · INIT
+   ════════════════════════════════════════════════════════════════════════ */
+function bindEvents(){
+  // 홈 모드 카드
+  $$('#scr-home .mode-card').forEach(function(card){
+    card.addEventListener('click', function(){ startMode(card.getAttribute('data-mode')); });
+  });
+
+  $('#btnBrand').addEventListener('click', requestHome);
+  $('#btnSound').addEventListener('click', toggleSound);
+  $('#btnRules').addEventListener('click', function(){ G.modal = 'rules'; renderModal(); });
+  $('#btnRulesClose').addEventListener('click', closeModal);
+  $('#sheetRules').addEventListener('click', function(e){ if (e.target === this) closeModal(); });
+  $('#sheetConfirm').addEventListener('click', function(e){ if (e.target === this) closeModal(); });
+  $('#btnStay').addEventListener('click', closeModal);
+  $('#btnLeave').addEventListener('click', function(){ closeModal(); goHome(); });
+
+  // 배치
+  var setupBoard = $('#setupBoard');
+  setupBoard.addEventListener('click', function(e){
+    var cell = e.target.closest ? e.target.closest('.cell') : null;
+    if (!cell || G.screen !== 'setup') return;
+    onSetupCell(parseInt(cell.getAttribute('data-r'), 10), parseInt(cell.getAttribute('data-c'), 10));
+  });
+  setupBoard.addEventListener('pointermove', function(e){
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (G.draft){ if (G.hover){ G.hover = null; updateGhost(); } return; }
+    if (!G.selectedShip){ if (G.hover){ G.hover = null; updateGhost(); } return; }
+    var cell = e.target.closest ? e.target.closest('.cell') : null;
+    if (!cell) return;
+    var r = parseInt(cell.getAttribute('data-r'), 10), c = parseInt(cell.getAttribute('data-c'), 10);
+    if (!G.hover || G.hover.r !== r || G.hover.c !== c){ G.hover = { r: r, c: c }; updateGhost(); }
+  });
+  setupBoard.addEventListener('pointerleave', function(){
+    if (G.hover){ G.hover = null; updateGhost(); }
+  });
+  $('#palette').addEventListener('click', function(e){
+    var chip = e.target.closest ? e.target.closest('.pchip') : null;
+    if (!chip) return;
+    onPaletteClick(chip.getAttribute('data-ship'));
+  });
+  $('#btnRotate').addEventListener('click', onRotate);
+  $('#btnConfirm').addEventListener('click', function(){ confirmDraft(); });
+  $('#btnAuto').addEventListener('click', onAuto);
+  $('#btnClear').addEventListener('click', onClear);
+  $('#btnSetupDone').addEventListener('click', confirmSetup);
+  $('#setupRules').addEventListener('click', function(e){
+    var t = e.target;
+    var seg = t.closest ? t.closest('.seg-btn') : null;
+    if (seg){ setDifficulty(seg.getAttribute('data-diff')); return; }
+    var sw = t.closest ? t.closest('#swKeep') : null;
+    if (sw){ G.keepOnHit = !G.keepOnHit; Sfx.ui(); renderSetup(); }
+  });
+
+  // 가림막 · 결과
+  $('#curtainBtn').addEventListener('click', onCurtainBtn);
+  $('#btnAgain').addEventListener('click', function(){ Sfx.ui(); startMode(G.mode); });
+  $('#btnToHome').addEventListener('click', function(){ Sfx.ui(); goHome(); });
+
+  // 전투: 적 해역 탭
+  $('#enemyBoard').addEventListener('click', function(e){
+    var cell = e.target.closest ? e.target.closest('.cell') : null;
+    if (!cell) return;
+    fireFromTap(parseInt(cell.getAttribute('data-r'), 10), parseInt(cell.getAttribute('data-c'), 10));
+  });
+
+  // 키보드
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){
+      if (G.modal) closeModal();
+      return;
+    }
+    if (G.modal) return;
+    if (G.screen === 'setup' && (e.key === 'r' || e.key === 'R')) onRotate();
+  });
+
+  // 첫 손가락 터치에서 오디오 잠금 해제
+  document.addEventListener('pointerdown', function(){
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || !G.soundOn) return;
+      var c = new AC();
+      if (c && c.state === 'suspended' && c.resume) { var p = c.resume(); if (p && p.catch) p.catch(function(){}); }
+      if (c && c.close) c.close();
+    } catch (err){}
+  }, { once: true, passive: true });
+}
+
+function init(){
+  $('#brandMark').innerHTML = COMPASS_SVG;
+  $('#heroEmblem').innerHTML = COMPASS_SVG;
+  $('#curtainEmblem').innerHTML = COMPASS_SVG;
+  $('#overEmblem').innerHTML = COMPASS_SVG;
+  fillAxes($('#setupAxisTop'), $('#setupAxisLeft'));
+  fillAxes($('#enemyAxisTop'), $('#enemyAxisLeft'));
+  Sfx.setMuted(!G.soundOn);
+  bindEvents();
+  renderAll();
+
+  // 테스트 · Phase 2 확장용 손잡이
+  window.TC = TC;
+  window.__tc = {
+    state: G,
+    TC: TC,
+    startMode: startMode,
+    confirmSetup: confirmSetup,
+    beginBattle: beginBattle,
+    goHome: goHome,
+    renderAll: renderAll,
+    renderBattle: renderBattle,
+    playerFire: playerFire,
+    fireFromTap: fireFromTap,
+    onCurtainBtn: onCurtainBtn,
+    onAuto: onAuto,
+    onSetupCell: onSetupCell,
+    onPaletteClick: onPaletteClick,
+    confirmDraft: confirmDraft,
+    rotateDraft: rotateDraft,
+    endGame: endGame,
+    recordStats: recordStats,
+    openTurnCurtain: openTurnCurtain
+  };
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+})();
+</script>
+</body>
+</html>
