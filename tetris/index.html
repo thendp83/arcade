@@ -131,6 +131,13 @@
   }
   .mini-canvas { width: 100%; display: block; }
   #holdCanvas { height: 40px; }
+  .panel-hold {
+    appearance: none; -webkit-appearance: none;
+    font: inherit; color: inherit; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .06s ease, background .12s ease;
+  }
+  .panel-hold:active, .panel-hold.is-down { transform: scale(0.95); background: rgba(255, 255, 255, 0.09); }
   .next-canvas { height: 30px; }
   .panel-next { padding-bottom: 4px; }
   .level-num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; line-height: 1.1; color: var(--text); }
@@ -237,75 +244,78 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
 
-  /* ── 키 덱 (모바일: 두 엄지 분리 배치, 회전 버튼 하나) ──
-     왼쪽 엄지 = ◀ ▶ / ▼ , 오른쪽 엄지 = 큰 회전 버튼 하나(반시계, ↑와 같은 방향).
-     위험한 홀드·드롭은 맨 윗줄 양 끝으로 떼어 놓고, 이동·회전과는 16px 이상 띄운다.
-     양손 엄지가 각자 자리를 지키므로 옆 버튼을 잘못 누를 일이 없다. */
+  /* ── 키 덱 (모바일: 컴팩트 3단) ──
+     윗줄 왼쪽 = 홀드 필, 왼쪽 묶음 = ◀ ▼ ▶ 한 줄 + 바로 밑에 드롭 바, 오른쪽 = 회전(반시계) 하나.
+     버튼 높이는 40~46px로 낮추고 간격은 10~12px로 벌려, 과하게 커 보이지 않으면서도
+     옆 버튼과는 떨어져 있게 한다. 왼쪽 묶음(46 + 12 + 44 = 102px)과 회전 버튼 높이를 맞춘다. */
   .deck {
     flex: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(104px, 1.15fr);
-    grid-template-rows: 52px 58px 54px;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.12fr);
+    grid-template-rows: 40px 46px 44px;
     grid-template-areas:
-      "hold .    drop"
-      "left right rot"
-      "down down  rot";
-    column-gap: 18px;
-    row-gap: 16px;
+      "hold  .     .     ."
+      "left  down  right rot"
+      "drop  drop  drop  rot";
+    column-gap: 10px;
+    row-gap: 12px;
     padding: 4px 2px 0;
     touch-action: manipulation;
   }
-  #btnHold { grid-area: hold; }
+  #btnHold { grid-area: hold; justify-self: start; width: 100%; max-width: 88px; }
   #btnDrop { grid-area: drop; }
   #btnLeft { grid-area: left; }
+  #btnDown { grid-area: down; }
   #btnRight { grid-area: right; }
-  #btnCcw { grid-area: rot; }
-  #btnDown { grid-area: down; justify-self: center; width: min(64%, 150px); }
+  #btnCcw { grid-area: rot; margin-inline-start: 5px; } /* ▶·드롭과 15px 간격 */
   #btnCw { display: none; } /* 모바일은 회전(반시계) 버튼 하나만. 시계 회전은 보드 탭·PC X 키 */
 
   .key {
     appearance: none; -webkit-appearance: none;
     border: 0; margin: 0; padding: 0;
-    min-width: 0; min-height: 52px;
-    border-radius: 16px;
+    min-width: 0; min-height: 0;
+    width: 100%; height: 100%;
+    border-radius: 14px;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-user-select: none; user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
-    display: flex; align-items: center; justify-content: center; gap: 6px;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
     color: #eef3fa;
     background: linear-gradient(180deg, #2b3549 0%, #1d2637 58%, #151c2a 100%);
     box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.07),
       inset 0 1px 0 rgba(255, 255, 255, 0.16),
       inset 0 -2px 0 rgba(0, 0, 0, 0.35),
-      0 3px 0 #0a0e16,
-      0 5px 10px rgba(0, 0, 0, 0.35);
+      0 2px 0 #0a0e16,
+      0 4px 10px rgba(0, 0, 0, 0.35);
     transition: transform .05s ease, box-shadow .05s ease, filter .05s ease;
   }
-  .key svg { width: 24px; height: 24px; display: block; }
+  .key svg { width: 22px; height: 22px; display: block; }
   .key.is-down, .key:active {
     transform: scale(0.95) translateY(1px);
     filter: brightness(1.16);
     box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.05),
       inset 0 1px 0 rgba(255, 255, 255, 0.1),
       inset 0 -1px 0 rgba(0, 0, 0, 0.4),
       0 1px 0 #0a0e16,
       0 2px 5px rgba(0, 0, 0, 0.3);
   }
-  .key-word { font-family: var(--display); font-size: 16px; font-weight: 700; letter-spacing: 0.08em; text-indent: 0.08em; line-height: 1; }
+  .key-word { font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: 0.07em; text-indent: 0.07em; line-height: 1; }
   .key-hold { color: #dcd4ff; }
   .key-drop {
-    flex-direction: row; gap: 6px;
+    flex-direction: row; gap: 5px;
     background: linear-gradient(180deg, #56adff 0%, #2b83ee 55%, #1f6bd0 100%);
     color: #ffffff;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.4),
       inset 0 -2px 0 rgba(0, 0, 0, 0.25),
-      0 3px 0 #0f3f7e,
-      0 6px 16px rgba(38, 120, 230, 0.4);
+      0 2px 0 #0f3f7e,
+      0 5px 14px rgba(38, 120, 230, 0.38);
   }
-  .key-drop svg { width: 22px; height: 22px; }
+  .key-drop svg { width: 18px; height: 18px; }
   .key-drop:active, .key-drop.is-down {
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.25),
@@ -313,13 +323,23 @@
       0 1px 0 #0f3f7e,
       0 2px 8px rgba(38, 120, 230, 0.35);
   }
-  .key-drop .key-word { font-size: 15px; letter-spacing: 0.02em; text-indent: 0; }
-  /* 큰 회전 버튼 (오른쪽 엄지 주력) */
-  .key-rot { flex-direction: column; gap: 6px; border-radius: 20px; }
-  .key-rot svg { width: 30px; height: 30px; }
-  .key-rot .key-word { font-size: 19px; letter-spacing: 0.04em; text-indent: 0.04em; }
-  #btnLeft svg, #btnRight svg { width: 28px; height: 28px; }
-  #btnDown svg { width: 26px; height: 26px; }
+  .key-drop .key-word { font-size: 14px; letter-spacing: 0.03em; text-indent: 0; }
+  /* 회전 버튼 (오른쪽, 왼쪽 묶음과 같은 102px 높이의 세로 키) */
+  .key-rot { flex-direction: column; gap: 3px; border-radius: 18px; padding-bottom: 2px; }
+  .key-rot svg { width: 22px; height: 22px; }
+  .key-rot .key-word { font-size: 14px; letter-spacing: 0.05em; text-indent: 0.05em; }
+  /* 모바일 전용: 홀드 필은 한 톤 낮춰 보조 키로 */
+  @media (max-width: 899px) {
+    .key-hold {
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(58, 66, 92, 0.92) 0%, rgba(34, 41, 59, 0.96) 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(196, 180, 255, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 2px 0 #0a0e16,
+        0 3px 8px rgba(0, 0, 0, 0.3);
+    }
+  }
 
   .tip { flex: none; margin: -2px 0 0; text-align: center; font-size: 11.5px; color: var(--faint); letter-spacing: -0.01em; line-height: 1.3; }
 
@@ -359,11 +379,15 @@
     }
     #btnCcw, #btnCw, #btnHold, #btnDrop, #btnLeft, #btnDown, #btnRight { grid-area: auto; }
     #btnCw { display: flex; }
+    #btnCcw { margin-inline-start: 0; }
+    #btnHold { justify-self: stretch; width: auto; max-width: none; }
     #btnDown { justify-self: stretch; width: auto; }
-    .key-rot { flex-direction: row; gap: 6px; border-radius: 15px; }
+    .key-rot { flex-direction: row; gap: 6px; border-radius: 15px; padding-bottom: 0; }
     .key-rot svg { width: 22px; height: 22px; }
     .key-rot .key-word { display: none; }
     #btnLeft svg, #btnRight svg, #btnDown svg { width: 22px; height: 22px; }
+    .key-drop svg { width: 22px; height: 22px; }
+    .key-drop .key-word { font-size: 15px; letter-spacing: 0.02em; }
     #btnLeft { order: 1; } #btnDown { order: 2; } #btnRight { order: 3; }
     #btnCcw { order: 4; } #btnCw { order: 5; } #btnHold { order: 6; } #btnDrop { order: 7; }
     .key-drop { flex-direction: row; gap: 6px; }
@@ -445,10 +469,10 @@
 
   <main class="stage" id="stage">
     <aside class="rail rail-left">
-      <div class="panel">
+      <button class="panel panel-hold" id="holdPanel" type="button" aria-label="홀드 (조각 보관)">
         <span class="panel-cap">HOLD</span>
         <canvas class="mini-canvas" id="holdCanvas" aria-label="홀드 조각"></canvas>
-      </div>
+      </button>
       <div class="panel panel-level">
         <span class="panel-cap">LEVEL</span>
         <span class="level-num" id="level">1</span>
@@ -657,6 +681,7 @@
     boardShell: $('#boardShell'),
     board: $('#board'),
     holdCanvas: $('#holdCanvas'),
+    holdPanel: $('#holdPanel'),
     next: [$('#next0'), $('#next1'), $('#next2')],
     score: $('#score'),
     best: $('#best'),
@@ -1396,7 +1421,7 @@
   function clearHeld() {
     held.left = false; held.right = false; held.down = false;
     curDir = 0; dasTimer = 0; arrTimer = 0; softAcc = 0;
-    var btns = [el.btnLeft, el.btnRight, el.btnDown, el.btnCcw, el.btnCw, el.btnHold, el.btnDrop];
+    var btns = [el.btnLeft, el.btnRight, el.btnDown, el.btnCcw, el.btnCw, el.btnHold, el.btnDrop, el.holdPanel];
     for (var i = 0; i < btns.length; i++) if (btns[i] && btns[i].classList) btns[i].classList.remove('is-down');
   }
 
@@ -1427,6 +1452,7 @@
     bindKey(el.btnCw, function () { tryRotate(1); }, null);
     bindKey(el.btnCcw, function () { tryRotate(-1); }, null);
     bindKey(el.btnHold, function () { doHold(); }, null);
+    bindKey(el.holdPanel, function () { doHold(); }, null); /* 왼쪽 HOLD 판도 눌러진다 */
     bindKey(el.btnDrop, function () { hardDrop(); }, null);
   }
 
